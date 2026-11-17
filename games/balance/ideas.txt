@@ -1,0 +1,11 @@
+Messing around in coop with people always is the most fun one could have. So what we want is coop building where every block is synchronized, in like ram space per game room etc.
+
+
+- last 1 standing mode
+  highscore more where you have to keep building higher and higher.
+
+
+
+- Chicken horse mode
+
+Maybe a multiplayer mode where 1 player could add a new static block at the end, to add an extra challenge.
