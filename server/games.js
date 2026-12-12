@@ -3,6 +3,7 @@ import { ramparts } from '../games/rampart/server.js';
 import { dotfield } from '../games/dotfield/server.js';
 import { balance } from '../games/balance/server.js';
 import { bombers } from '../games/bombers/server.js';
+import { zendo } from '../games/zendo/server.js';
 
 const availableGames = [
 	warlords,
@@ -10,6 +11,7 @@ const availableGames = [
 	balance,
 	dotfield,
 	bombers,
+	zendo,
 ]
 
 // To add a game: create games/<id>/{shared,server,client}.js and list its ServerGame here
