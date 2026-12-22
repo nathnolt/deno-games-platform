@@ -4,7 +4,7 @@ import { Platform } from './platform.js';
 import { games } from './games.js';
 
 const platform = new Platform(games);
-const port = Number(Deno.env.get('PORT') ?? 8000);
+const port = Number(Deno.env.get('PORT') ?? 9001);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

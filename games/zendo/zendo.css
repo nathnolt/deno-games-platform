@@ -93,6 +93,7 @@
 .zd-bar i { display: block; height: 100%; background: var(--zd-accent); transition: width .2s; }
 
 /* master */
+.zd-solved:not(:empty) { margin-top: .8rem; }
 .zd-formal summary { cursor: pointer; color: var(--zd-muted); margin: .5rem 0; }
 .zd-callout { border: 1px solid var(--zd-line); border-radius: 8px; padding: .5rem; margin-top: .5rem; }
 .zd-callout p { margin: .2rem 0; }

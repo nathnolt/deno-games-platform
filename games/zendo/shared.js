@@ -27,7 +27,8 @@ export const meta = {
       type: 'select', key: 'master', label: 'Master', default: 'machine', group: 'master',
       options: [
         { value: 'machine', label: 'The machine invents a rule (everyone guesses together)' },
-        { value: 'human', label: 'The person in Seat 1 is the master' },
+        { value: 'human', label: 'The person in Seat 1 is the master (guesses are made in the game)' },
+        { value: 'friends', label: 'Friends: Seat 1 makes up any rule, everyone guesses out loud (no guess panel)' },
       ],
     },
     {
@@ -41,7 +42,7 @@ export const meta = {
     { type: 'number', key: 'gridW', label: 'Grid width (squares)', min: 2, max: 7, step: 1, default: 4, group: 'paper' },
     { type: 'number', key: 'gridH', label: 'Grid height (squares)', min: 2, max: 7, step: 1, default: 3, group: 'paper' },
     {
-      type: 'boolean', key: 'stones', label: 'Guessing stones: win them by calling Mondo, spend one per guess (classic Zendo)',
+      type: 'boolean', key: 'stones', label: 'Guessing stones: win them by calling Mondo, spend one per guess (classic Zendo; not used in Friends mode)',
       default: false, group: 'paper',
     },
     {
@@ -58,3 +59,12 @@ export const meta = {
 export const COLORS = meta.seatColors;
 export const MACHINE = -2; // `by` of koans the machine master built
 export const MONDO_SECONDS = 15;
+
+/** Is a person (not the machine) the master? */
+export const hasHumanMaster = (settings) => settings.master === 'human' || settings.master === 'friends';
+
+/** The human master's seat: Seat 1, or the lowest seat with a person in it if nobody sits there. */
+export function masterSeat(players) {
+  const seats = players.map((p) => p.slot).filter((s) => s >= 0);
+  return seats.length ? Math.min(...seats) : 0;
+}

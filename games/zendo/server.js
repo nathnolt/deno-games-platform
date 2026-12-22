@@ -1,4 +1,4 @@
-import { MACHINE, meta, MONDO_SECONDS } from './shared.js';
+import { hasHumanMaster, MACHINE, masterSeat, meta, MONDO_SECONDS } from './shared.js';
 import { analyzeKoan, koanSize, mutateKoan, normalizeKoan, randomKoan } from './geometry.js';
 import { evalRule, randomRule, ruleText, sanitizeRule, usesSymmetry } from './rules.js';
 
@@ -27,7 +27,9 @@ class ZendoGame {
       this.humans.add(p.slot);
     }
     this.bots = [...ctx.bots];
-    this.masterSlot = this.s.master === 'human' ? 0 : -1;
+    this.masterSlot = hasHumanMaster(this.s) ? masterSeat(ctx.players) : -1;
+    this.outLoud = this.s.master === 'friends'; // no guesses in the game: people talk, the master says who got it
+    this.stonesOn = this.s.stones && !this.outLoud; // stones only pay for guesses
 
     this.koans = []; // { id, by, k, m: 1 | 0 | null, note, truth? }
     this.nextId = 1;
@@ -41,7 +43,7 @@ class ZendoGame {
     this.rule = null; // formal rule (machine, or set by a human master with the builder)
     this.ruleWords = ''; // a human master's own wording
     if (this.masterSlot < 0) this.#inventRule();
-    else this.#say(`{p${this.masterSlot}} is the master. Master: build one koan that follows your rule and one that does not.`);
+    else this.#say(`{p${this.masterSlot}} is the master. Master: build one koan that follows your rule and one that does not.${this.outLoud ? ' Everyone else: say your guesses out loud.' : ''}`);
   }
 
   // ── GameInstance ──────────────────────────────────────────────────────────────────────────────────
@@ -58,7 +60,10 @@ class ZendoGame {
       case 'answer':
         return this.#onAnswer(slot, data);
       case 'guess':
-        return !isMaster && this.#onGuess(slot, data);
+        return !isMaster && !this.outLoud && this.#onGuess(slot, data);
+      case 'solved': // Friends mode: the master says who guessed the rule out loud
+        if (!isMaster || !this.outLoud || data.slot === slot || !this.humans.has(data.slot)) return;
+        return this.#finish({ reason: 'solved', winner: data.slot });
       case 'judge':
         return isMaster && this.#onJudge(data);
       case 'setRule':
@@ -109,7 +114,7 @@ class ZendoGame {
       H: this.H,
       masterSlot: this.masterSlot,
       auto: !!this.rule, // koans are marked automatically
-      stonesOn: this.s.stones,
+      stonesOn: this.stonesOn,
       stones: [...this.stones],
       koans: this.koans.map(({ id, by, k, m, note }) => ({ id, by, k, m: m ?? -1, note })),
       mondo: m && { id: m.koan.id, by: m.koan.by, left: Math.max(0, Math.ceil(m.deadline - this.time)), who: [...m.who], answered: [...m.answers.keys()], waitingForMaster: m.waitingForMaster },
@@ -132,7 +137,7 @@ class ZendoGame {
       this.#say(`The master placed koan #${koan.id}: ${data.mark ? 'it follows the rule' : 'it does not follow the rule'}.`);
       return;
     }
-    if (data.mondo && this.s.stones) {
+    if (data.mondo && this.stonesOn) {
       if (this.mondo) throw new Error('Wait: a Mondo is already running.');
       const koan = this.#addKoan(slot, k, null, 'mondo');
       const who = new Set([...this.humans].filter((s) => s !== this.masterSlot));
@@ -229,13 +234,13 @@ class ZendoGame {
 
   #onGuess(slot, data) {
     if (this.guess) throw new Error('Another guess is being considered right now.');
-    if (this.s.stones && this.stones[slot] < 1) throw new Error('You need a guessing stone. Earn one by answering a Mondo correctly.');
+    if (this.stonesOn && this.stones[slot] < 1) throw new Error('You need a guessing stone. Earn one by answering a Mondo correctly.');
     const rule = data.rule == null ? null : sanitizeRule(data.rule);
     if (data.rule != null && !rule) throw new Error('That guess is not a valid rule.');
     const words = typeof data.text === 'string' ? data.text.trim().slice(0, 300) : '';
     if (!rule && !words) return;
     if (!rule && this.masterSlot < 0) throw new Error('The machine master only understands guesses made with the rule builder.');
-    if (this.s.stones) this.stones[slot]--;
+    if (this.stonesOn) this.stones[slot]--;
     const text = rule ? ruleText(rule) : words;
     this.guess = { slot, rule, text, started: this.time, search: null };
     this.#say(`{p${slot}} guesses: “${text}”`);
@@ -373,14 +378,22 @@ class ZendoGame {
   }
 }
 
+// The guide says canStart gets lists of players and bots, but some platform versions pass head counts (or a Map).
+const listOf = (v) => (Array.isArray(v) ? v : v instanceof Map || v instanceof Set ? [...v.values()] : null);
+const countOf = (v) => (typeof v === 'number' ? v : listOf(v)?.filter((p) => !(p?.slot < 0)).length ?? 0);
+
 /** @type {import('../../shared/contracts.js').ServerGame} */
 export const zendo = {
   meta,
   create: (ctx) => new ZendoGame(ctx),
   canStart({ players, bots, settings }) {
-    if (settings.master !== 'human') return null;
-    if (!players.some((p) => p.slot === 0)) return 'Seat 1 is the master: a person has to sit there (or let the machine be the master).';
-    if (players.length + bots.length < 2) return 'A human master needs at least one student (a person or a bot).';
+    if (!hasHumanMaster(settings)) return null;
+    // only checkable when the platform tells us the seats; otherwise the lowest seated person is the master
+    const people = listOf(players);
+    if (people?.length && people.every((p) => Number.isInteger(p?.slot)) && !people.some((p) => p.slot === 0)) {
+      return 'Seat 1 is the master: a person has to sit there (or let the machine be the master).';
+    }
+    if (countOf(players) + countOf(bots) < 2) return 'A human master needs at least one student (a person or a bot).';
     return null;
   },
 };

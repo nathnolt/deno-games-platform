@@ -23,6 +23,7 @@ zendo-graph concept sheet: vertices on intersections, straight lines between ver
 |---|---|
 | Machine (default) | The machine invents a rule (easy, medium or hard), marks every koan instantly and answers guesses with counterexamples. Solo works with this master. |
 | Person in Seat 1 | That person writes the rule down privately (it's revealed at the end), marks koans by hand, and judges guesses, which students can also type in their own words. They can optionally write the rule with the builder; the machine then marks for them and still accepts spoken guesses for them to judge. |
+| Friends (Seat 1) | For playing in the same room or on a call. Seat 1 makes up any rule and marks koans by hand (or with the builder). There is no guess panel and no stones: people guess out loud, and the master presses **… got it!** to end the round and reveal the rule. |
 
 Bot seats are "lab assistants". They never guess; every 20 or 40 seconds they build a koan, usually a one-step change to
 a koan already on the table.

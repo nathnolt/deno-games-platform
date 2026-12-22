@@ -1,4 +1,4 @@
-import { COLORS, MACHINE, meta } from './shared.js';
+import { COLORS, hasHumanMaster, MACHINE, masterSeat, meta } from './shared.js';
 import { analyzeKoan, emptyKoan, FILL_SCALE, interiorPoint, normalizeKoan, pointInPoly, randomKoan } from './geometry.js';
 import { CMP_OPS, COUNT_OPS, FEATURES, MAX_N, PROPS, randomRule, ruleText, sanitizeRule } from './rules.js';
 
@@ -161,7 +161,8 @@ class ZendoView {
     this.settings = ctx.room.settings;
     this.W = this.settings.gridW;
     this.H = this.settings.gridH;
-    this.isMaster = this.settings.master === 'human' && this.slot === 0;
+    this.outLoud = this.settings.master === 'friends'; // guesses are spoken, not made in the game
+    this.isMaster = this.slot >= 0 && hasHumanMaster(this.settings) && this.slot === masterSeat(ctx.room.players);
     this.isStudent = this.slot >= 0 && !this.isMaster;
     this.onRoom(ctx.room);
 
@@ -177,7 +178,8 @@ class ZendoView {
     this.side = h('div', { class: 'zd-side' });
     if (this.slot >= 0) this.side.append(this.#buildEditor());
     if (this.isMaster) this.side.append(this.#buildMasterPanel());
-    if (this.isStudent) this.side.append(this.#buildGuessPanel());
+    if (this.isStudent && !this.outLoud) this.side.append(this.#buildGuessPanel());
+    if (this.isStudent && this.outLoud) this.side.append(h('div', { class: 'zd-panel zd-note' }, 'Think you know the rule? Say it out loud. The master decides whether you got it.'));
     if (this.slot < 0) this.side.append(h('div', { class: 'zd-panel zd-note' }, 'You are watching. Every koan on the table is marked ○ (follows the secret rule) or ● (does not). Can you see the rule?'));
 
     this.tableEl = h('div', { class: 'zd-cards' });
@@ -277,7 +279,7 @@ class ZendoView {
       );
     } else {
       this.askBtn = h('button', { class: 'primary', onclick: () => this.#submit({}) }, 'Ask the master');
-      this.mondoBtn = this.settings.stones ? h('button', { onclick: () => this.#submit({ mondo: true }), title: 'Everyone predicts; right answers earn a guessing stone' }, 'Mondo!') : null;
+      this.mondoBtn = this.settings.stones && !this.outLoud ? h('button', { onclick: () => this.#submit({ mondo: true }), title: 'Everyone predicts; right answers earn a guessing stone' }, 'Mondo!') : null;
       this.actions.append(this.askBtn, this.mondoBtn ?? '');
     }
     this.#setTool('line');
@@ -502,6 +504,7 @@ class ZendoView {
     this.formalState = h('p', { class: 'zd-muted' });
     this.pendingEl = h('div', { class: 'zd-pending' });
     this.judgeEl = h('div', { class: 'zd-judge' });
+    this.solvedEl = h('div', { class: 'zd-solved' });
     const formalBox = h('details', { class: 'zd-formal' },
       h('summary', {}, 'Optional: write it formally and let the machine mark koans for you'),
       this.formal.el,
@@ -512,7 +515,7 @@ class ZendoView {
       ),
       this.formalState,
     );
-    return h('div', { class: 'zd-panel zd-master' }, h('h3', {}, 'You are the master'), this.ruleWords, formalBox, this.judgeEl, this.pendingEl);
+    return h('div', { class: 'zd-panel zd-master' }, h('h3', {}, 'You are the master'), this.ruleWords, formalBox, this.judgeEl, this.pendingEl, this.solvedEl);
   }
 
   #renderMaster(s) {
@@ -527,6 +530,15 @@ class ZendoView {
             h('button', { class: 'zd-follow', onclick: () => this.#send({ a: 'judge', correct: true }) }, 'That is my rule'),
             h('button', { class: 'zd-nofollow', onclick: () => this.#send({ a: 'judge', correct: false }) }, 'No (then build a counterexample)'),
           )),
+      );
+    }
+    // Friends mode: who said the right rule out loud?
+    if (this.outLoud) {
+      const students = [...this.names].filter(([slot]) => slot !== s.masterSlot);
+      this.solvedEl.replaceChildren(
+        students.length ? h('h3', {}, 'Somebody guessed it?') : '',
+        h('div', { class: 'zd-actions' }, students.map(([slot, name]) =>
+          h('button', { onclick: () => confirm(`${name} found the rule? This ends the game and reveals it.`) && this.#send({ a: 'solved', slot }) }, `${name} got it!`))),
       );
     }
     // koans to mark
