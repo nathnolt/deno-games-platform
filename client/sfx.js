@@ -1,32 +1,54 @@
 /** Small synthesized sounds shared by the party games. play(name, strength 0..1). Browsers stay silent until the first click or key. */
 let ctx = null;
-let out = null;
+let master = null; // everything that can be heard goes through here
+let out = null; // the sound effects
 let noiseBuf = null;
-/** Shared with music.js. onRunning: called when the browser allows sound. */
-export const audio = { get ctx() { return ctx; }, onRunning: [] };
+let meter = null;
+/** Shared with music.js. onRunning: called when the browser allows sound, and again after an interruption. */
+export const audio = {
+  get ctx() { return ctx; },
+  get out() { return master; },
+  get running() { return ctx?.state === 'running'; },
+  onRunning: [],
+  onChange: [], // called when sound goes on or off
+  /** How loud it is right now (0..1), measured in what leaves the browser. */
+  level() {
+    if (!ctx) return 0;
+    if (!meter) { meter = ctx.createAnalyser(); meter.fftSize = 2048; master.connect(meter); }
+    const d = new Uint8Array(meter.fftSize);
+    meter.getByteTimeDomainData(d);
+    return Math.sqrt(d.reduce((a, v) => a + ((v - 128) / 128) ** 2, 0) / d.length);
+  },
+};
 export function unlockAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   if (!ctx) {
     ctx = new AC();
+    master = ctx.createGain();
+    master.connect(ctx.destination);
     out = ctx.createDynamicsCompressor();
     const vol = ctx.createGain();
     vol.gain.value = 0.5;
-    out.connect(vol).connect(ctx.destination);
+    out.connect(vol).connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    ctx.onstatechange = changed;
   }
-  if (ctx.state === 'running') return started();
-  ctx.resume().then(started, () => {});
+  if (ctx.state !== 'running') ctx.resume()?.then(changed, () => {});
+  changed();
 }
-let told = false;
-function started() {
-  if (told || ctx.state !== 'running') return;
-  told = true;
-  for (const f of audio.onRunning) f();
+let was = false;
+function changed() { // a TV also stops the sound by itself, for example when somebody switches to another input for a moment
+  if (audio.running === was) return;
+  was = audio.running;
+  if (was) for (const f of audio.onRunning) f();
+  for (const f of audio.onChange) f(was);
 }
-for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, unlockAudio, { passive: true });
+// Which of these a browser accepts as "somebody is here" differs: on touch screens it is letting go, on a remote the key.
+for (const e of ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown', 'keyup']) window.addEventListener(e, () => { if (!audio.running) unlockAudio(); }, { passive: true, capture: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && !audio.running) unlockAudio(); });
 
 function tone(type, from, to, len, vol, delay = 0) {
   const t = ctx.currentTime + delay;

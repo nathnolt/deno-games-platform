@@ -1,21 +1,22 @@
 import { el } from './dom.js';
+import { file, load } from './files.js';
 import { Connection } from './net.js';
 import { buzz, hold, icon } from './pad-kit.js';
 import { LEVELS } from './music.js';
 
 /** What a phone does in each game. No game is drawn here, so nothing heavy is ever loaded. */
 const PADS = {
-  minigames: () => import('/games/minigames/pad.js'),
-  onebutton: () => import('/games/onebutton/pad.js'),
-  mortars: () => import('/games/mortars/pad.js'),
-  racing: () => import('/games/racing/pad.js'),
-  golf: () => import('/games/golf/pad.js'),
-  bowling: () => import('/games/bowling/pad.js'),
-  billiards: () => import('/games/billiards/pad.js'),
-  balance: () => import('/games/balance/pad.js'),
-  bombers: () => import('/games/bombers/pad.js'),
-  warlords: () => import('/games/warlords/pad.js'),
-  dotfield: () => import('/games/dotfield/pad.js'),
+  minigames: () => load('/games/minigames/pad.js'),
+  onebutton: () => load('/games/onebutton/pad.js'),
+  mortars: () => load('/games/mortars/pad.js'),
+  racing: () => load('/games/racing/pad.js'),
+  golf: () => load('/games/golf/pad.js'),
+  bowling: () => load('/games/bowling/pad.js'),
+  billiards: () => load('/games/billiards/pad.js'),
+  balance: () => load('/games/balance/pad.js'),
+  bombers: () => load('/games/bombers/pad.js'),
+  warlords: () => load('/games/warlords/pad.js'),
+  dotfield: () => load('/games/dotfield/pad.js'),
 };
 const SEAT_COLORS = ['#ff5a4f', '#3d9bff', '#3ecf6b', '#ffc93c', '#b06bff', '#25d0d6', '#ff8f2e', '#ff74b8'];
 
@@ -175,7 +176,7 @@ class Phone {
 
   /** Names and settings of the games, from the same files the TV and the server use. */
   #meta() {
-    this.metaReady ??= Promise.all(Object.keys(PADS).map(async (id) => (await import(`/games/${id}/shared.js`)).meta)).then((list) => { this.games = list.filter((g) => g.phone); });
+    this.metaReady ??= Promise.all(Object.keys(PADS).map(async (id) => (await load(`/games/${id}/shared.js`)).meta)).then((list) => { this.games = list.filter((g) => g.phone); });
     return this.metaReady;
   }
 
@@ -279,7 +280,7 @@ class Phone {
       class: `card press${me.vote === g.id ? ' mine' : ''}`,
       onclick: () => { buzz(12); if (this.lead) this.act('select', { gameId: g.id, open: true }); else this.act('vote', { gameId: g.id }); },
     },
-      el('img', { src: `/games/${g.id}/cover.webp`, alt: '' }), el('span', { class: 't' }, g.name),
+      el('img', { src: file(`/games/${g.id}/cover.webp`), alt: '' }), el('span', { class: 't' }, g.name),
       el('span', { class: 'votes' }, ...party.players.filter((p) => p.vote === g.id).map((p) => el('i', { style: `--c:${p.color}`, title: p.name })))))));
   }
 
@@ -297,7 +298,7 @@ class Phone {
       return box;
     });
     const bots = party.canBots ? [this.#yesNo('Bots in empty seats', party.bots, (on) => this.act('bots', { on }))] : [];
-    this.#scroll(fresh, el('div', { class: 'page' }, el('div', { class: 'top' }, el('img', { src: `/games/${g.id}/cover.webp`, alt: '' }), el('p', {}, g.phone.how)), ...bots, ...loose, ...groups),
+    this.#scroll(fresh, el('div', { class: 'page' }, el('div', { class: 'top' }, el('img', { src: file(`/games/${g.id}/cover.webp`), alt: '' }), el('p', {}, g.phone.how)), ...bots, ...loose, ...groups),
       el('div', { class: 'foot' }, el('button', { class: 'playbtn press', onclick: () => { buzz(25); this.act('start', { gameId: g.id }); } }, 'Play')));
   }
 

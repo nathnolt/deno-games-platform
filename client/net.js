@@ -1,3 +1,5 @@
+import { newest } from './files.js';
+
 const OPEN = 1;
 
 /** One WebSocket with automatic reconnect. Messages are JSON. */
@@ -16,7 +18,11 @@ export class Connection {
   #open() {
     this.ws = new WebSocket(this.url);
     this.ws.onopen = () => this.onStatus(true);
-    this.ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
+    this.ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'welcome') newest(m.version); // files changed since this page was loaded, or the page came from an old cache
+      this.onMessage(m);
+    };
     this.ws.onclose = () => {
       this.onStatus(false);
       setTimeout(() => this.#open(), 1500);

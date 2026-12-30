@@ -15,6 +15,7 @@ The start page asks **TV game** or **PC game**:
 |---|---|
 | `/` | start page: TV game, PC game, or join a TV with its code |
 | `/tv` | **the shared screen**: shows a code and QR, the game picker and the game. People join with their phones |
+| `/check` | tries out a TV: remote, sound, 3D, connection |
 | `/play` | **a phone** joins here (the QR code opens it). Opened on a computer it joins the TV party with its own screen, mouse and keyboard |
 | `/pc` | **PC game**: the lobby with rooms, everybody on their own computer |
 

@@ -1,9 +1,10 @@
 import { el } from './dom.js';
+import { file } from './files.js';
 
 let css = null;
 /** The kit's stylesheet, loaded once by the first game that needs it. */
 export const loadKitCss = () => (css ??= new Promise((done) => {
-  const link = el('link', { rel: 'stylesheet', href: '/client/kit.css' });
+  const link = el('link', { rel: 'stylesheet', href: file('/client/kit.css') });
   link.onload = link.onerror = done;
   document.head.append(link);
 }));

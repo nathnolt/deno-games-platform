@@ -230,4 +230,10 @@ const connect = (name) => {
   tv.say({ t: 'party', a: 'leave' }); // ends the party
   for (const s of [ann, bob, tv, phone]) s.close();
 }
+{
+  const p = new Platform(games, { version: () => 'abc' });
+  const s = new FakeSocket();
+  p.connect(s);
+  ok(s.of('welcome')[0].version === 'abc', 'everybody who connects hears which version of the files is current');
+}
 console.log('platform tests passed');

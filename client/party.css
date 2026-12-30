@@ -1,5 +1,5 @@
-@font-face { font-family: Grandstander; font-weight: 500; font-display: swap; src: url(/client/fonts/grandstander-latin-500-normal.woff2) format('woff2'); }
-@font-face { font-family: Grandstander; font-weight: 800; font-display: swap; src: url(/client/fonts/grandstander-latin-800-normal.woff2) format('woff2'); }
+@font-face { font-family: Grandstander; font-weight: 500; font-display: swap; src: url(fonts/grandstander-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Grandstander; font-weight: 800; font-display: swap; src: url(fonts/grandstander-latin-800-normal.woff2) format('woff2'); }
 :root { --deep: #0c3436; --panel: #16484a; --panel2: #1d5a5b; --cream: #fff4dc; --soft: #a9d3c9; --mango: #ffb52e; --ink: #14201f; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -13,12 +13,14 @@ button, input { font: inherit; }
 .start h1 { font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1; margin: 0; }
 .start .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
 .choice { display: block; text-decoration: none; background: var(--panel); color: var(--cream); border-radius: 1.4rem; padding: 1.4rem 1.5rem 1.3rem; border: 4px solid transparent; }
-.choice:hover, .choice:focus-visible { border-color: var(--mango); outline: none; }
+.choice:hover, .choice:focus { border-color: var(--mango); outline: none; }
 .choice h2 { margin: 0 0 .3rem; font-size: 1.7rem; }
 .choice p { margin: 0; color: var(--soft); }
 .choice.main { background: var(--mango); color: var(--ink); }
 .choice.main p { color: #4d3205; }
-.choice.main:hover, .choice.main:focus-visible { border-color: var(--cream); }
+.choice.main:hover, .choice.main:focus { border-color: var(--cream); }
+.small { margin: 0; } .small a { color: var(--soft); border-radius: .4em; padding: .2em .4em; margin-left: -.4em; }
+.small a:focus { outline: 3px solid var(--mango); color: var(--cream); }
 .join { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
 .join label { flex: 1 0 auto; }
 .field { background: var(--panel2); color: var(--cream); border: 3px solid transparent; border-radius: .8rem; padding: .6rem .9rem .45rem; font-size: 1.2rem; min-width: 0; }
@@ -83,6 +85,14 @@ button, input { font: inherit; }
 .picks button.on { background: var(--mango); color: var(--ink); transform: scale(1.05); }
 .toast { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); background: var(--cream); color: var(--ink); border-radius: .8em; padding: .7em 1.2em .5em; font-weight: 800; z-index: 20; font-size: clamp(15px, 2.6vh, 34px); }
 .net { position: fixed; top: 0; left: 0; right: 0; text-align: center; background: var(--mango); color: var(--ink); font-weight: 800; padding: .4em .4em .2em; z-index: 30; }
+.tvside { display: flex; flex-wrap: wrap; gap: .5em; }
+.corner.on { background: var(--mango); border-color: var(--mango); color: var(--ink); font-weight: 800; }
+.opt.leave { justify-content: center; margin-top: 1.2vh; color: var(--soft); }
+.opt.leave.on { color: var(--ink); }
+.chip:not(.hidden) ~ .wake { bottom: 8vh; }
+.wake { position: fixed; right: 1.4vw; bottom: 1.8vh; z-index: 21; border: 0; border-radius: .8em; background: var(--mango); color: var(--ink); font: inherit; font-weight: 800; font-size: clamp(15px, 2.6vh, 34px); padding: .7em 1.2em .5em; cursor: pointer; }
+.tvbar { position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%); z-index: 19; width: min(80vw, 110vh); font-size: 2.6vh; background: var(--panel); border-radius: 2vh; padding: 1.4vh; box-shadow: 0 1vh 4vh #0006; }
+.tvmore { position: fixed; left: 50%; bottom: 1.6vh; transform: translateX(-50%); z-index: 18; border: 0; border-radius: .8em; background: var(--panel); color: var(--cream); font: inherit; font-weight: 800; font-size: 2.2vh; padding: .7em 1.4em .5em; cursor: pointer; }
 .corner { background: none; border: 2px solid var(--soft); color: var(--cream); border-radius: .7em; padding: .4em .8em .25em; cursor: pointer; align-self: flex-start; }
 .leavepc { position: fixed; left: 1vw; bottom: 1.6vh; z-index: 7; background: #0c3436d9; opacity: .55; }
 .leavepc:hover, .leavepc:focus-visible { opacity: 1; }
@@ -257,3 +267,22 @@ button, input { font: inherit; }
 .wide .levels { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
 .whole > .cap.flat { font-size: clamp(1.8rem, 15cqmin, 4.4rem); border-radius: 2rem; padding: 1rem; }
 .whole.dim > .cap { opacity: .55; }
+.check { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 4vw; align-content: center; padding: 5vh 5vw; font-size: clamp(15px, 2.7vh, 34px); }
+.check h1 { font-size: 2em; margin: 0 0 .3em; line-height: 1; }
+.check p { margin: .4em 0; }
+.rem { display: grid; grid-template-columns: repeat(3, 5em); grid-template-rows: repeat(3, 3.6em) 3.2em; gap: .5em; margin: 1.4em 0 1.2em; }
+.rk { display: grid; place-items: center; background: var(--panel); border-radius: .8em; font-weight: 800; border: .15em solid var(--panel2); }
+.rk.up { grid-area: 1 / 2; } .rk.left { grid-area: 2 / 1; } .rk.ok { grid-area: 2 / 2; } .rk.right { grid-area: 2 / 3; } .rk.down { grid-area: 3 / 2; } .rk.back { grid-area: 4 / 1 / 5 / 4; }
+.rk.seen { background: var(--mango); color: var(--ink); border-color: var(--mango); }
+.rk.hit { animation: rk .3s; }
+@keyframes rk { 30% { transform: scale(.86); } }
+.check .last { color: var(--soft); }
+.res { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
+.res li { display: grid; grid-template-columns: 1.6em 1fr; column-gap: .6em; background: var(--panel); border-radius: .7em; padding: .6em .9em .45em; }
+.res i { font-style: normal; font-weight: 800; grid-row: 1 / 3; align-self: center; color: var(--soft); }
+.res span { color: var(--soft); font-size: .85em; }
+.res .yes i { color: #5fe08a; } .res .no i { color: #ff8276; }
+.verdict { font-weight: 800; min-height: 3.6em; }
+.check .verdict { margin: 1em 0; }
+.verdict.yes { color: #5fe08a; } .verdict.no { color: #ff8276; }
+@media (max-width: 50rem) { .check { grid-template-columns: minmax(0, 1fr); } }

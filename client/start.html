@@ -21,17 +21,34 @@
         <input class="field code" id="c" name="c" maxlength="4" minlength="4" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" />
         <button class="go">Join</button>
       </form>
+      <p class="small"><a href="/check">Check this TV: remote and sound</a></p>
     </div>
     <script type="module">
       // Browsers only allow sound after a click, and forget that click when another page is opened. So "TV game" does not open another page:
       // the TV is put in place of this one, and the click you just made counts for the music.
       import { unlockAudio } from '/client/sfx.js';
+      import { keyOf } from '/client/remote.js';
+      // The arrows of a remote or keyboard walk over the buttons. In the code box left and right stay with the text.
+      const stops = [...document.querySelectorAll('.choice, .join input, .join button, .small a')];
+      stops[0].focus();
+      window.addEventListener('keydown', (e) => {
+        const at = document.activeElement;
+        const typing = at?.tagName === 'INPUT';
+        const k = keyOf(e);
+        if (k === 'ok' && !typing && e.key !== 'Enter' && at?.click) { e.preventDefault(); at.click(); }
+        if (!['left', 'right', 'up', 'down'].includes(k) || (typing && (k === 'left' || k === 'right'))) return;
+        e.preventDefault();
+        const i = stops.indexOf(at);
+        const sideways = k === 'left' || k === 'right';
+        const next = i < 0 ? 0 : i < 2 && !sideways && matchMedia('(min-width: 40rem)').matches ? (k === 'down' ? 2 : i) : i + (k === 'right' || k === 'down' ? 1 : -1);
+        stops[Math.max(0, Math.min(stops.length - 1, next))].focus();
+      });
       document.querySelector('.choice.main').addEventListener('click', async (e) => {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button || !HTMLScriptElement.supports?.('importmap')) return; // then the ordinary link
         e.preventDefault();
         unlockAudio();
         history.pushState(null, '', '/tv');
-        window.addEventListener('popstate', () => location.reload());
+        window.addEventListener('popstate', () => { if (location.pathname !== '/tv') location.reload(); });
         document.title = 'TV game';
         await new Promise((done) => { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/client/game-shell.css'; css.onload = css.onerror = done; document.head.append(css); });
         const root = document.createElement('div');

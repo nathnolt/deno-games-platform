@@ -16,8 +16,10 @@ export class Platform {
   #rooms = new Map();
   #parties = new Map(); // code -> Party (TV mode)
 
-  constructor(games) {
+  /** version: gives the version of the client files (server/files.js); pages compare it with their own */
+  constructor(games, { version } = {}) {
     this.games = games;
+    this.version = version;
     this.phoneGames = new Map([...games].filter(([, g]) => g.meta.phone)); // games that can be played in TV mode
   }
 
@@ -46,7 +48,7 @@ export class Platform {
     this.#clients.set(client.id, client);
 
     const hello = () => {
-      client.send({ t: 'welcome', playerId: client.id });
+      client.send({ t: 'welcome', playerId: client.id, version: this.version?.() });
       client.send({ t: 'rooms', rooms: this.#roomList() });
     };
     if (ws.readyState === OPEN) hello();

@@ -1,5 +1,5 @@
-@font-face { font-family: Grandstander; font-weight: 500; font-display: swap; src: url(/client/fonts/grandstander-latin-500-normal.woff2) format('woff2'); }
-@font-face { font-family: Grandstander; font-weight: 800; font-display: swap; src: url(/client/fonts/grandstander-latin-800-normal.woff2) format('woff2'); }
+@font-face { font-family: Grandstander; font-weight: 500; font-display: swap; src: url(fonts/grandstander-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Grandstander; font-weight: 800; font-display: swap; src: url(fonts/grandstander-latin-800-normal.woff2) format('woff2'); }
 /* Heads-up display of the party games. Sizes follow the game area (container units), so the same HUD is readable on a TV and in a window. */
 .mk { position: absolute; inset: 0; overflow: hidden; container-type: size; font-family: Grandstander, 'Trebuchet MS', sans-serif; font-weight: 800; color: #fff6e0; user-select: none; -webkit-user-select: none; background: #8fd6e8; }
 .mk > canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: default; touch-action: none; }

@@ -146,7 +146,7 @@ Consequences:
 - Relative imports are resolved by the browser as URLs, so `'../../shared/ecs.js'` works because `/shared/` is served
   (see below).
 
-### How static files are served (`server/main.js`)
+### How static files are served (`server/files.js`)
 
 ```js
 const PUBLIC_DIRS = ['/client/', '/shared/', '/games/'];
@@ -162,7 +162,12 @@ Rules to remember:
    `server.js` or accept that it is readable. **Never put secrets in anything under `games/`, `shared/` or `client/`.**
 3. Content type comes from the `TYPES` table (`.html .js .css .json .svg .png .jpg .webp .wav .mp3 .ogg .m4a .flac`). Any
    other extension is sent as `application/octet-stream`; see section 3 to add fonts, models.
-4. Responses are sent with `cache-control: no-cache`, so a browser refresh always picks up your edits.
+4. **Every file has a version in its address**: `/v/3f9a0c1b22/games/golf/client.js`. The version is a fingerprint of all public files,
+   made by itself. Files are kept by the browser for a year; change one and every address is new, so nobody ever gets an old one. A refresh
+   always picks up your edits, and pages that are open when the server restarts with new files load themselves again.
+5. So **never write an address like `/games/golf/x.png` in code**; that one has no version. Next to your file: `new URL('./x.png', import.meta.url)`
+   or `import './x.js'`. Anywhere else: `file('/games/golf/x.png')` or `load('/games/golf/x.js')` from `client/files.js`. In CSS: `url(x.png)`.
+   In the HTML pages `/client/...` is fine, the server puts the version in. `tests/files.test.js` finds the ones you forgot.
 
 ### Going online
 

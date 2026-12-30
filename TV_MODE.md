@@ -98,7 +98,9 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 
 ## Good to know
 
-- Sound: browsers stay silent until somebody clicks. The click on **TV game** counts, so start at `/`. A TV that opens `/tv` directly needs one click or key first.
+- **Does your TV work? Open `/check` on it** (also a link on the start page). It lights up every button of the remote you press, plays a tune and music and measures that sound really comes out, and checks 3D and the connection.
+- Sound: browsers stay silent until somebody presses something. The press on **TV game** counts, so start at `/`. A TV that opens `/tv` directly says so and needs one press of OK. Music always fades in.
+- Remote: arrows, OK and Back do everything. Left from the first column: music and full screen. OK or Back during a game: carry on, music, or all games. Remotes that move a pointer can click everything. The codes of the brands are in `client/remote.js`; if `/check` shows a button as "not used", add its name or code there.
 - Phones only keep their screen on by themselves on **https** pages. On plain http a phone may lock between turns; it reconnects when unlocked.
 - iPhones have no vibration in the browser, so the "your turn" buzz is Android only. The phone also turns bright, and the TV says it.
 - TVs: the page needs a browser from about 2021 (import maps). Older sets get a message; use a laptop with HDMI, or an Android TV / Fire TV stick.

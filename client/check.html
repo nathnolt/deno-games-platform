@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Check this TV</title>
+    <link rel="stylesheet" href="/client/party.css" />
+  </head>
+  <body>
+    <div id="check" class="check"><h1>Checking this TV…</h1></div>
+    <script>
+      // Runs in any browser, also in ones too old for the rest of this page.
+      if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')))
+        document.getElementById('check').innerHTML = '<div style="padding:8vh 8vw;font-size:4vh">This TV\'s browser is too old for these games. Connect a laptop with an HDMI cable, or use an Android TV, Chromecast or Fire TV stick, and open this page there.</div>';
+    </script>
+    <script type="module" src="/client/check.js"></script>
+  </body>
+</html>
