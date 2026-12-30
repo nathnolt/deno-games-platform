@@ -12,6 +12,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
@@ -21,6 +22,8 @@ const TYPES = {
   '.m4a': 'audio/mp4',
   '.flac': 'audio/flac',
 };
+// Short addresses for TV mode: people type these.
+const PAGES = { '/': '/client/start.html', '/pc': '/client/index.html', '/tv': '/client/tv.html', '/play': '/client/play.html' };
 const PUBLIC_DIRS = ['/client/', '/shared/', '/games/'];
 
 async function serveStatic(pathname) {
@@ -29,7 +32,7 @@ async function serveStatic(pathname) {
   } catch {
     return new Response('Bad request', { status: 400 });
   }
-  if (pathname === '/') pathname = '/client/index.html';
+  pathname = PAGES[pathname] ?? pathname;
   const allowed =
     PUBLIC_DIRS.some((d) => pathname.startsWith(d)) && !pathname.includes('..') && !pathname.endsWith('/server.js');
   if (!allowed) return new Response('Not found', { status: 404 });
@@ -44,15 +47,30 @@ async function serveStatic(pathname) {
   }
 }
 
+/**
+ * When the TV page is opened as http://localhost, a QR code with "localhost" in it is useless to a phone.
+ * This gives the page this computer's address on the home network instead.
+ */
+function lanAddress() {
+  try {
+    const v4 = Deno.networkInterfaces().filter((i) => i.family === 'IPv4' && !i.address.startsWith('127.') && !i.address.startsWith('169.254.'));
+    const home = v4.find((i) => i.address.startsWith('192.168.')) ?? v4.find((i) => i.address.startsWith('10.')) ?? v4[0];
+    return home?.address ?? null;
+  } catch {
+    return null; // no --allow-sys permission, or a host that does not support it
+  }
+}
+
 Deno.serve(
   { port, onListen: ({ port }) => console.log(`Games platform on http://localhost:${port}  (games: ${[...games.keys()].join(', ')})`) },
   (req) => {
     const url = new URL(req.url);
     if (url.pathname === '/ws' && req.headers.get('upgrade')?.toLowerCase() === 'websocket') {
-      const { socket, response } = Deno.upgradeWebSocket(req);
+      const { socket, response } = Deno.upgradeWebSocket(req, { idleTimeout: 30 });
       platform.connect(socket);
       return response;
     }
+    if (url.pathname === '/lan.json' && ['localhost', '127.0.0.1'].includes(url.hostname)) return Response.json({ address: lanAddress() });
     return serveStatic(url.pathname);
   },
 );

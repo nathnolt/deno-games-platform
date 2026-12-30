@@ -27,11 +27,12 @@ export class Room {
   #timer = null;
 
   /** @param {{solo?: boolean}} [options]  solo rooms hold one human, are hidden from the lobby list, and are never joinable */
-  constructor(id, name, game, onChange, { solo = false } = {}) {
+  constructor(id, name, game, onChange, { solo = false, onEnd = null } = {}) {
     this.id = id;
     this.name = name;
     this.game = game;
     this.onChange = onChange;
+    this.onEnd = onEnd; // TV mode: the party wants to know the result
     this.solo = solo;
     this.maxPlayers = game.meta.maxPlayers ?? DEFAULT_MAX_PLAYERS;
     this.dropIn = !!game.meta.dropIn && !solo;
@@ -185,8 +186,20 @@ export class Room {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
       this.#instance?.update(dt);
-      if (this.#instance) this.#broadcast({ t: 'snapshot', data: this.#instance.snapshot() });
+      if (this.#instance) this.#broadcast({ t: 'snapshot', data: this.#instance.snapshot() }, true);
+      if (this.#instance?.padState) this.#sendPadStates();
     }, 1000 / tickRate);
+  }
+
+  /** TV mode: phones do not draw the game, so instead of snapshots they get a tiny state of their own, only when it changed. */
+  #sendPadStates() {
+    for (const { client } of this.#members.values()) {
+      if (!client.isPad || !this.#instance) continue;
+      const json = JSON.stringify({ t: 'pad', data: this.#instance.padState(client.id) ?? null });
+      if (json === client.lastPad) continue;
+      client.lastPad = json;
+      client.sendRaw(json);
+    }
   }
 
   input(client, data) {
@@ -294,6 +307,7 @@ export class Room {
     this.#broadcast({ t: 'gameEnd', result });
     this.broadcastState();
     this.onChange();
+    this.onEnd?.(result);
   }
 
   #stop() {
@@ -306,9 +320,9 @@ export class Room {
     if (client.id !== this.#hostId) throw new Error('Only the host can do that');
   }
 
-  #broadcast(msg) {
+  #broadcast(msg, skipPads = false) {
     // Serialize once, send to everyone: this runs 60 times a second per room.
     const json = JSON.stringify(msg);
-    for (const m of this.#members.values()) m.client.sendRaw(json);
+    for (const m of this.#members.values()) if (!(skipPads && m.client.isPad)) m.client.sendRaw(json);
   }
 }

@@ -11,6 +11,7 @@ export const meta = {
   seatNames: ['Top left', 'Top right', 'Bottom left', 'Bottom right'],
   seatColors: ['#ef4444', '#3b82f6', '#22c55e', '#eab308'],
   tickRate: 60,
+  phone: { how: 'Slide your thumb anywhere to move your shield. Add a second finger to catch a ball, lift it to throw.' }, // TV mode: see games/warlords/pad.js
   soloSettings: {}, // Play solo = you in the first seat, bots in the other three (the room's seat rows can change that)
   settingGroups: [
     { id: 'match', label: 'Match' },

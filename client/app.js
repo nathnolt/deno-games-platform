@@ -115,6 +115,7 @@ class App {
       'main',
       { class: 'panel' },
       el('h1', {}, 'Games platform'),
+      el('p', { class: 'muted' }, 'PC game: everybody on their own computer. ', el('a', { href: '/', style: 'color:inherit' }, 'Play on a TV instead')),
       el('label', { class: 'setting' }, el('span', {}, 'Your name'), nameInput),
       el('h2', {}, 'Start playing'),
       el(

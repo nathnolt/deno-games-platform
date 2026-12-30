@@ -23,6 +23,7 @@ export const meta = {
   seatNames: ['Red', 'Blue', 'Green', 'Gold'],
   seatColors: ['#ef4444', '#3b82f6', '#22c55e', '#eab308'],
   tickRate: 30,
+  phone: { how: 'Left thumb anywhere: walk. Right thumb anywhere: drop a bomb.' }, // TV mode: see games/bombers/pad.js
   soloSettings: {}, // Play solo = you + bots in the other seats (opponents in battle, team-mates in co-op)
   settingGroups: [
     { id: 'battle', label: 'Battle mode', description: 'Last one standing wins a round. Round time 0 = no clock. Sudden death: when the clock runs out, walls spiral in (off: the round is a draw).' },

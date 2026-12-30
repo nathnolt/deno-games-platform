@@ -1,0 +1,10 @@
+/* What the older games expect from client/style.css, scoped to the game area of the TV page. */
+.game-host { --bg: #0b1020; --panel: #131b34; --line: #26304f; --text: #e2e8f0; --muted: #8b97b5; --accent: #f59e0b; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.game-host canvas { touch-action: none; }
+.game-host .hidden { display: none; }
+.wl-hud { position: absolute; top: .6rem; left: 1rem; display: flex; gap: 1rem; font-weight: 600; pointer-events: none; font-size: 2.4vh; }
+.wl-banner { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font: 700 6vh Palatino, Georgia, serif; pointer-events: none; text-shadow: 0 2px 12px #000; }
+.wl-hint { display: none; }
+/* Bombers' own texts are sized for a window on a desk; on a TV they are read from the sofa. */
+.stagebox .bm-head { zoom: 1.7; }
+.stagebox .bm-hint { visibility: hidden; }

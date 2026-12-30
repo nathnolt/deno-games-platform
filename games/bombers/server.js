@@ -1,3 +1,4 @@
+import { groupBy } from '../../shared/ranking.js';
 import {
   CRATE, CURSE_SPEED, CURSE_TIME, C_DIARRHEA, C_FUSE, C_NOBOMB, C_REVERSE, C_WEAK, CURSES, DX, DY, FLAME_TIME, FLOOR,
   LEVELS, MAX_BOMBS, MAX_FIRE, MAX_LIVES, MAX_SPEED, MONSTERS, MONSTER_SPEED, M_BLOB, M_CHASER, M_DASHER, M_GHOST, M_SNEAK,
@@ -1227,6 +1228,8 @@ class BombersGame {
 export const bombers = {
   meta,
   create: (ctx) => new BombersGame(ctx),
+  // TV mode (party points): most round wins first; a won co-op game counts for the whole team
+  ranking: (r) => (r.mode === 'coop' ? (r.reason === 'victory' ? [SLOTS] : []) : groupBy({ ...r.wins })),
   canStart({ players, bots, settings }) {
     if (settings.mode !== 'coop' && players.length + bots.length < 2) return 'Battle needs at least 2 players or bots. Add a bot, or switch Mode to Co-op.';
     return null;

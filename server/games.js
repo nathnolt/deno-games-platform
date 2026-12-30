@@ -4,8 +4,18 @@ import { dotfield } from '../games/dotfield/server.js';
 import { balance } from '../games/balance/server.js';
 import { bombers } from '../games/bombers/server.js';
 import { zendo } from '../games/zendo/server.js';
+import { golf } from '../games/golf/server.js';
+import { bowling } from '../games/bowling/server.js';
+import { mortars } from '../games/mortars/server.js';
+import { minigames } from '../games/minigames/server.js';
+import { billiards } from '../games/billiards/server.js';
 
 const availableGames = [
+	minigames,
+	mortars,
+	golf,
+	bowling,
+	billiards,
 	warlords,
 	ramparts,
 	balance,

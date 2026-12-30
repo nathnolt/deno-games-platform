@@ -1,3 +1,4 @@
+import { groupBy } from '../../shared/ranking.js';
 import { World } from '../../shared/ecs.js';
 import {
   ARENA, BALL_R, BRICK_CELLS, TRACK, BallC, BrickC, KingC, PaddleC, Pos, Vel,
@@ -682,4 +683,5 @@ class WarlordsGame {
 export const warlords = {
   meta,
   create: (ctx) => new WarlordsGame(ctx),
+  ranking: (r) => groupBy({ ...r.scores }), // TV mode: party points
 };

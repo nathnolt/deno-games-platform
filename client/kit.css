@@ -1,0 +1,39 @@
+@font-face { font-family: Grandstander; font-weight: 500; font-display: swap; src: url(/client/fonts/grandstander-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Grandstander; font-weight: 800; font-display: swap; src: url(/client/fonts/grandstander-latin-800-normal.woff2) format('woff2'); }
+/* Heads-up display of the party games. Sizes follow the game area (container units), so the same HUD is readable on a TV and in a window. */
+.mk { position: absolute; inset: 0; overflow: hidden; container-type: size; font-family: Grandstander, 'Trebuchet MS', sans-serif; font-weight: 800; color: #fff6e0; user-select: none; -webkit-user-select: none; background: #8fd6e8; }
+.mk > canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: default; touch-action: none; }
+.mk-ui { position: absolute; inset: 0; pointer-events: none; font-size: clamp(11px, 2.5cqh, 44px); line-height: 1.15; }
+.mk-chip { background: #16302fd9; border-radius: .7em; padding: .45em .75em .35em; }
+.mk-title { position: absolute; top: 1em; left: 1em; }
+.mk-title b { display: block; font-size: 1.5em; }
+.mk-title span { color: #ffd37a; font-weight: 500; }
+.mk-players { position: absolute; top: 1em; right: 1em; display: flex; flex-direction: column; gap: .25em; align-items: stretch; min-width: 9em; }
+.mk-player { display: flex; gap: .5em; align-items: center; background: #16302fd9; border-radius: .6em; padding: .3em .65em .2em .45em; border-left: .4em solid var(--c); transition: transform .2s; }
+.mk-player.on { background: var(--c); color: #14201f; transform: translateX(-.7em) scale(1.06); }
+.mk-player.off { opacity: .5; }
+.mk-player span { flex: 1; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-player i { font-style: normal; font-variant-numeric: tabular-nums; }
+.mk-player small { font-weight: 500; opacity: .8; }
+.mk-turn { position: absolute; left: 50%; bottom: 1.1em; transform: translateX(-50%); display: flex; align-items: center; gap: .8em; background: var(--c, #16302f); color: #14201f; border-radius: 1em; padding: .5em 1.1em .35em; font-size: 1.25em; white-space: nowrap; }
+.mk-turn em { font-style: normal; font-weight: 500; font-size: .75em; }
+.mk-turn .clock { font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: right; }
+.mk-turn .low { color: #8d0d0d; }
+.mk-power { width: 9em; height: .7em; border-radius: .4em; background: #0004; overflow: hidden; }
+.mk-power > div { height: 100%; width: 100%; transform-origin: left; background: #fff6e0; }
+.mk-banner { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 3.4em; line-height: 1; color: #fff6e0; -webkit-text-stroke: .16em #16302f; paint-order: stroke fill; opacity: 0; }
+.mk-banner small { display: block; font-size: .42em; margin-top: .5em; -webkit-text-stroke-width: .22em; }
+.mk-banner.show { animation: mk-pop .35s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+@keyframes mk-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.mk-tag { position: absolute; left: 0; top: 0; font-size: .85em; padding: .15em .5em .05em; border-radius: .5em; background: var(--c); color: #14201f; white-space: nowrap; will-change: transform; }
+.mk-tag.hide { visibility: hidden; }
+.mk-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #16302ff2; border-radius: 1.2em; padding: 1.1em 1.4em; min-width: 22em; max-width: 92cqw; }
+.mk-card h2 { font: inherit; font-size: 1.6em; margin: 0 0 .5em; }
+.mk-card table { border-collapse: collapse; width: 100%; }
+.mk-card td, .mk-card th { padding: .28em .55em .18em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 500; }
+.mk-card td:first-child, .mk-card th:first-child { text-align: left; white-space: nowrap; font-weight: 800; }
+.mk-card td:last-child { font-weight: 800; color: #ffd37a; }
+.mk-card tr + tr { border-top: 1px solid #fff2; }
+.mk-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--c); margin-right: .5em; vertical-align: -.05em; }
+.mk .hidden { display: none; }
+@media (prefers-reduced-motion: reduce) { .mk-banner.show { animation-duration: .01s; } }

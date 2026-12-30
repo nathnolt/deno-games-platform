@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TV game</title>
+    <link rel="stylesheet" href="/client/party.css" />
+    <link rel="stylesheet" href="/client/game-shell.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="tv"></div>
+    <script>
+      // Runs in any browser, also in ones too old for the rest of this page.
+      if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')))
+        document.getElementById('tv').innerHTML = '<div style="padding:8vh 8vw;font-size:4vh">This TV\'s browser is too old for these games. Connect a laptop with an HDMI cable, or use an Android TV, Chromecast or Fire TV stick, and open this page there.</div>';
+    </script>
+    <script type="module" src="/client/tv.js"></script>
+  </body>
+</html>

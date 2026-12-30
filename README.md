@@ -9,7 +9,18 @@ deno task start      # http://localhost:8000   (PORT env var to change)
 deno task dev        # same, restarts on file changes
 deno task test       # headless sim tests + platform tests with fake sockets
 ```
-Open the page in several tabs / devices, or hit **Play solo** for 1 human vs bots (with a settings page first).
+The start page asks **TV game** or **PC game**:
+
+| Address | What it is |
+|---|---|
+| `/` | start page: TV game, PC game, or join a TV with its code |
+| `/tv` | **the shared screen**: shows a code and QR, the game picker and the game. People join with their phones |
+| `/play` | **a phone** joins here (the QR code opens it). Opened on a computer it joins the TV party with its own screen, mouse and keyboard |
+| `/pc` | **PC game**: the lobby with rooms, everybody on their own computer |
+
+How TV mode works, and how to give a game phone controls: [`TV_MODE.md`](TV_MODE.md).
+
+In the PC lobby: open the page in several tabs / devices, or hit **Play solo** for 1 human vs bots (with a settings page first).
 
 Every room has **seat rows** (one per corner/seat). The host sets each to *Open* / *Bot* / *Closed* or seats a specific person;
 guests press *Sit here* on an open seat or watch as **spectators** (also mid-game). See "Seats" below.
@@ -22,6 +33,7 @@ environment, loading libraries/assets, settings, the front-end contract, and a c
 ```
 server/main.js       Deno.serve: static files + /ws upgrade
 server/platform.js   connections, lobby, rooms (works with any standard WebSocket object)
+server/party.js      TV mode: code, phones, leader, votes, party scores; creates a room per match
 server/room.js       game-agnostic room: host, seats, spectators, ready, settings, tick loop
 server/games.js      server-side game registry
 shared/              ECS, settings schema + validation, snapshot interpolation, JSDoc contracts

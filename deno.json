@@ -1,7 +1,7 @@
 {
   "tasks": {
-    "start": "deno run --allow-net --allow-read=. --allow-write=. --allow-env=PORT server/main.js",
-    "dev": "deno run --watch --allow-net --allow-read=. --allow-write=. --allow-env=PORT server/main.js",
-    "test": "deno run tests/sim.test.js && deno run tests/platform.test.js"
+    "start": "deno run --allow-net --allow-read=. --allow-write=. --allow-env=PORT --allow-sys=networkInterfaces server/main.js",
+    "dev": "deno run --watch --allow-net --allow-read=. --allow-write=. --allow-env=PORT --allow-sys=networkInterfaces server/main.js",
+    "test": "deno run tests/sim.test.js && deno run --allow-env tests/platform.test.js && deno run tests/monkeys.test.js && deno run tests/minigames.test.js && deno run --allow-env tests/party.test.js"
   }
 }

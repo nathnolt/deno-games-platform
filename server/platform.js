@@ -1,4 +1,5 @@
 import { Room } from './room.js';
+import { Party, makeCode } from './party.js';
 
 const OPEN = 1; // WebSocket.OPEN
 
@@ -9,9 +10,11 @@ const OPEN = 1; // WebSocket.OPEN
 export class Platform {
   #clients = new Map();
   #rooms = new Map();
+  #parties = new Map(); // code -> Party (TV mode)
 
   constructor(games) {
     this.games = games;
+    this.phoneGames = new Map([...games].filter(([, g]) => g.meta.phone)); // games that can be played in TV mode
   }
 
   connect(ws) {
@@ -19,8 +22,12 @@ export class Platform {
       id: crypto.randomUUID(),
       name: 'Player',
       room: null,
+      party: null, //       TV mode: set by Party while this connection is a TV or a phone
+      partyMember: null,
+      badCodes: 0,
       sendRaw: (json) => ws.readyState === OPEN && ws.send(json),
       send: (msg) => client.sendRaw(JSON.stringify(msg)),
+      close: () => ws.close?.(),
     };
     this.#clients.set(client.id, client);
 
@@ -46,13 +53,37 @@ export class Platform {
       }
     });
     ws.addEventListener('close', () => {
+      client.party?.detach(client);
       this.#leave(client);
       this.#clients.delete(client.id);
     });
   }
 
   #handle(c, msg) {
+    if (c.party) return c.party.handle(c, msg); // a TV or a phone talks to its party only
     switch (msg?.t) {
+      case 'openParty': { // a TV: a new party, or the one it had before a refresh
+        this.#leave(c);
+        let party = [...this.#parties.values()].find((p) => p.tvToken === msg.token);
+        if (!party) {
+          const code = makeCode((x) => this.#parties.has(x));
+          party = new Party(code, this.phoneGames, () => this.#parties.delete(code));
+          this.#parties.set(code, party);
+        }
+        party.attachTv(c);
+        break;
+      }
+      case 'joinParty': { // a phone, or a PC that joins a TV party (kind: 'pc')
+        const party = this.#parties.get(String(msg.code ?? '').trim().toUpperCase());
+        if (!party) {
+          c.badCodes++;
+          if (c.badCodes > 20) return c.close(); // somebody is guessing codes
+          return c.send({ t: 'partyClosed', reason: 'No party with that code. Check the letters on the TV.', badCode: true });
+        }
+        this.#leave(c);
+        party.attachPlayer(c, msg.name, typeof msg.token === 'string' ? msg.token : null, msg.kind === 'pc' ? 'pc' : 'phone');
+        break;
+      }
       case 'hello':
         c.name = String(msg.name ?? '').trim().slice(0, 20) || 'Player';
         c.room?.broadcastState();
@@ -125,6 +156,6 @@ export class Platform {
 
   #broadcastRooms() {
     const json = JSON.stringify({ t: 'rooms', rooms: this.#roomList() });
-    for (const c of this.#clients.values()) if (!c.room) c.sendRaw(json);
+    for (const c of this.#clients.values()) if (!c.room && !c.party) c.sendRaw(json);
   }
 }

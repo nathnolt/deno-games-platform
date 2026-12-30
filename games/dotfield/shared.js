@@ -8,6 +8,7 @@ export const meta = {
   maxPlayers: 8, // number of seats (default 4 when omitted). Everyone after that spectates until a seat frees up
   minPlayers: 1, // a drop-in game must be able to run with one person
   dropIn: true, // ★ no setup page; the match starts when the room is created; people come and go
+  phone: { how: 'Slide your thumb anywhere to move your dot.' }, // TV mode: see games/dotfield/pad.js
   tickRate: 20,
   settings: [], // no settings: the setup section is hidden (and a drop-in game never shows it anyway)
 };

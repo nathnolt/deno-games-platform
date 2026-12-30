@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Games platform</title>
+    <link rel="stylesheet" href="/client/party.css" />
+  </head>
+  <body>
+    <div class="start">
+      <h1>How are you playing?</h1>
+      <div class="two">
+        <a class="choice main" href="/tv" autofocus><h2>TV game</h2><p>This screen shows the game. Everybody joins with their phone as the controller.</p></a>
+        <a class="choice" href="/pc"><h2>PC game</h2><p>Everybody plays on their own computer, in rooms you create or join.</p></a>
+      </div>
+      <form class="join" action="/play">
+        <label for="c">Got a code from a TV?</label>
+        <input class="field code" id="c" name="c" maxlength="4" minlength="4" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" />
+        <button class="go">Join</button>
+      </form>
+    </div>
+  </body>
+</html>
