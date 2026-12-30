@@ -12,6 +12,8 @@
 // `world` decides about gravity and how far a ball rolls, and about the looks.
 //   spinners rotating arms, sliders moving blocks, posts bouncy mushrooms, walls extra walls [x1, z1, x2, z2]
 
+import { FROST2, ISLANDS2, MOON2, VOLCANO2 } from './holes2.js';
+
 export const R = 0.46; //      ball radius
 export const CUP_R = 0.78;
 export const MAX_SPEED = 23; // full power
@@ -19,7 +21,7 @@ const STEP = 1 / 240;
 const WALL_T = 0.16; //        half thickness
 export const WALL_H = 0.6;
 const FALL_Y = -7;
-const CAPTURE_SPEED = 9.5;
+const CAPTURE_SPEED = 7.5;
 const FRICTION = { grass: 2.1, sand: 11, ice: 0.25, boost: 1 };
 /** g = gravity, grass = how much the ground slows a ball down */
 export const WORLDS = {
@@ -111,15 +113,25 @@ const MOON = [
     pieces: [{ x: 0, z: 0, w: 13, d: 6 }, { x: 0, z: 9, w: 11, d: 6 }, { x: 11, z: 9, w: 3, d: 6, y: 0, y2: 0.9, dir: 'x', open: 'e' }, { x: 19, z: 0, w: 14, d: 15, open: 'w' }],
     portals: [{ a: [10.8, 3], b: [2.4, 12] }], bumps: [{ x: 25, z: 9.5, r: 3, h: 0.9 }], posts: [{ x: 26, z: 4.5, r: 0.7 }] },
 ];
-export const HOLES = [ISLANDS, FROST, VOLCANO, MOON].flatMap((list, i) => list.map((h) => ({ ...h, world: Object.keys(WORLDS)[i] })));
+export const HOLES = [[...ISLANDS, ...ISLANDS2], [...FROST, ...FROST2], [...VOLCANO, ...VOLCANO2], [...MOON, ...MOON2]].flatMap((list, i) => list.map((h) => ({ ...h, world: Object.keys(WORLDS)[i] })));
 
-/** Which holes a game uses: a mix of easy and spectacular ones. A world has 9 (islands) or 6 (the others). */
-const TOURS = {
-  tour: { 3: [0, 11, 21], 6: [0, 9, 17, 21, 3, 20], 9: [0, 9, 15, 21, 3, 11, 17, 23, 26] },
-  islands: { 3: [0, 3, 8], 6: [0, 1, 3, 4, 6, 8], 9: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
-  ...Object.fromEntries([['frost', 9], ['volcano', 15], ['moon', 21]].map(([id, n]) => [id, { 3: [n, n + 2, n + 5], 6: [0, 1, 2, 3, 4, 5].map((i) => n + i) }])),
-};
-export const tourOf = (world, holes) => { const t = TOURS[world] ?? TOURS.tour; return t[holes] ?? t[6]; };
+/**
+ * The holes of a game, as numbers in HOLES: `count` of them (or all there are), harder and harder. Every game picks others.
+ * world: one of WORLDS, or 'tour' for all worlds in turn. The lists above go from easy to hard, so the place in the list is the difficulty.
+ */
+export function tourOf(world, count, rnd = Math.random) {
+  const all = HOLES.map((_, i) => i);
+  const lists = (WORLDS[world] ? [world] : Object.keys(WORLDS)).map((w) => all.filter((i) => HOLES[i].world === w));
+  const n = Math.min(Number(count) || 9, lists.flat().length);
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const list = lists[k % lists.length];
+    const free = list.filter((i) => !out.includes(i));
+    const want = Math.min(1, 0.12 + 0.88 * ((k + rnd()) / n)); // starts above the very easiest
+    out.push((free.length ? free : all.filter((i) => !out.includes(i))).reduce((a, b) => (Math.abs(list.indexOf(b) / (list.length - 1) - want) < Math.abs(list.indexOf(a) / (list.length - 1) - want) ? b : a)));
+  }
+  return lists.length === 1 ? out.sort((a, b) => a - b) : out;
+}
 
 const pieceY = (p, x, z) => {
   const y = p.y ?? 0;

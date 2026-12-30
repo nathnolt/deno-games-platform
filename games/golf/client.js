@@ -105,7 +105,7 @@ function buildHole(hole) {
       const r = Math.min(p.w / n, p.d) * 0.56;
       const deep = 1.6 + ((i * 7) % 5) * 0.5;
       const cone = new THREE.Mesh(new THREE.ConeGeometry(r, deep, 6).rotateX(Math.PI), stone);
-      cone.position.set(p.x + ((i + 0.5) * p.w) / n, at(p.x + ((i + 0.5) * p.w) / n, p.z) - 1.25 - deep / 2, p.z + p.d / 2);
+      cone.position.set(p.x + ((i + 0.5) * p.w) / n, Math.min(...[p.z, p.z + p.d].map((z) => at(p.x + ((i + 0.5) * p.w) / n, z))) - 1.25 - deep / 2, p.z + p.d / 2);
       cone.scale.z = Math.min(1.4, p.d / (2 * r));
       g.add(cone);
     }

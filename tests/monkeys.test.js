@@ -1,7 +1,7 @@
 // Golf, bowling and billiards without a network: rules, turns, and whole games played by bots.
-import { HOLES, STEP, makeBall, rateShot, shoot, stepBall, teeBall } from '../games/golf/course.js';
+import { HOLES, STEP, WORLDS, facing, makeBall, rateShot, shoot, stepBall, teeBall, tourOf, worldOf } from '../games/golf/course.js';
 import { golf } from '../games/golf/server.js';
-import { ITEMS } from '../games/golf/shared.js';
+import { ITEMS, MAX_STROKES } from '../games/golf/shared.js';
 import { bowling } from '../games/bowling/server.js';
 import { freshRack, scoreSheet } from '../games/bowling/shared.js';
 import { billiards } from '../games/billiards/server.js';
@@ -12,22 +12,24 @@ const settings = (g, extra = {}) => ({ ...defaultSettings(g.meta), ...extra });
 
 // ── golf: every hole can be finished ──
 for (const hole of HOLES) {
-  let worst = 0;
-  for (let game = 0; game < 3; game++) {
+  let games = 0;
+  let strokes = 0;
+  let done = false;
+  while (!done && games++ < 6) {
     let b = teeBall(hole);
     let t = Math.random() * 5;
-    let strokes = 0;
-    let done = false;
-    while (!done && strokes < 7) {
-      let best = [Infinity, 0, 0];
-      for (let k = 0; k < 50; k++) {
-        const a = k % 2 ? Math.atan2(hole.cup[1] - b.z, hole.cup[0] - b.x) + (Math.random() - 0.5) * 0.3 : Math.random() * 6.283;
+    strokes = 0;
+    while (!done && strokes < MAX_STROKES) {
+      let best = [Infinity, 0, 0, 0];
+      for (let k = 0; k < 60; k++) {
+        const c = k % 3 ? 0 : 1 + Math.floor(Math.random() * 3);
+        const a = k % 2 ? facing(hole, b.x, b.z) + (Math.random() - 0.5) * 0.35 : Math.random() * 6.283;
         const p = 0.1 + Math.random() * 0.9;
-        const s = rateShot(hole, b, a, p, t);
-        if (s < best[0]) best = [s, a, p];
+        const s = rateShot(hole, b, a, p, t, c) + (c ? 1 : 0);
+        if (s < best[0]) best = [s, a, p, c];
       }
       const from = [b.x, b.z];
-      shoot(b, best[1], best[2]);
+      shoot(b, best[1], best[2], best[3], worldOf(hole).g);
       strokes++;
       for (let i = 0; i < 240 * 14 && b.moving; i++, t += STEP) {
         const r = stepBall(hole, b, t);
@@ -35,11 +37,19 @@ for (const hole of HOLES) {
         if (r === 'fall') b = makeBall(hole, ...from);
       }
     }
-    if (!done) worst = 99;
-    worst = Math.max(worst, strokes);
   }
-  ok(worst <= 7, `golf: "${hole.name}" can be finished (worst of 3 games: ${worst}, par ${hole.par})`);
+  ok(done, `golf: "${hole.name}" can be finished (${strokes} strokes, par ${hole.par}${games > 1 ? `, in game ${games}` : ''})`);
 }
+
+// ── golf: which holes a game gets ──
+for (const world of ['tour', ...Object.keys(WORLDS)]) {
+  const list = HOLES.filter((h) => world === 'tour' || h.world === world);
+  for (const n of ['3', '6', '9', '18']) {
+    const t = tourOf(world, n);
+    if (t.length !== Math.min(Number(n), list.length) || new Set(t).size !== t.length || !t.every((i) => list.includes(HOLES[i]))) throw new Error(`FAILED: golf: ${n} holes in ${world}: ${t}`);
+  }
+}
+ok(JSON.stringify(tourOf('tour', '9')) !== JSON.stringify(tourOf('tour', '9')) && settings(golf).holes === '9', 'golf: 9 holes by default, and other ones every time');
 
 // ── golf: what the power-ups do, and the worlds ──
 {

@@ -183,13 +183,14 @@ export const icon = {
 export const zone = (cls = '', ...kids) => el('div', { class: `zone ${cls}` }, ...kids);
 
 /** A button to tap or hold. press(), release(cancelled). `flat`: fills its zone instead of being round. */
-export function key(label, { press, release, pic, flat = false, text }) {
+export function key(label, { press, release, pic, flat = false, text, every = false }) {
   const cap = el('div', { class: `cap${flat ? ' flat' : ''}` }, ...(pic ? [icon[pic]()] : []), ...(text ? [el('small', {}, text)] : pic && flat ? [] : [label]));
   const root = zone('', cap);
   root.setAttribute('role', 'button');
   root.setAttribute('aria-label', label);
   const off = track(root, 'all', {
-    down(_, all) { if (all.size > 1) return; root.classList.add('down'); buzz(12); press?.(); },
+    down(_, all) { if (all.size > 1) { if (every) { release?.(false); buzz(12); press?.(); } return; } // every: each finger is a press of its own
+      root.classList.add('down'); buzz(12); press?.(); },
     up(_, all, cancelled) { if (all.size) return; root.classList.remove('down'); release?.(cancelled); },
   }, 3);
   return { root, off, label: (t) => { if (cap.lastChild.textContent !== t) cap.lastChild.textContent = t; } };

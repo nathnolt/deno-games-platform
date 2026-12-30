@@ -12,8 +12,9 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /** Phases: intro (title and how-to) -> play -> result (points) -> next round ... */
 class Minigames {
-  constructor(ctx) {
+  constructor(ctx, ids = GAME_IDS) {
     this.ctx = ctx;
+    this.ids = ids; // the games of this collection
     this.s = ctx.settings;
     const seats = [...ctx.players.map((p) => [p.slot, p.id]), ...ctx.bots.map((slot) => [slot, null])].sort((a, b) => a[0] - b[0]);
     this.players = seats.map(([slot, id]) => ({ slot, id, bot: !id, points: 0, left: false }));
@@ -30,7 +31,7 @@ class Minigames {
     if (this.s.only !== 'mix') this.id = this.s.only;
     else {
       if (!this.queue.length) { // every game once before any comes back
-        this.queue = GAME_IDS.filter((g) => g !== this.id).sort(() => Math.random() - 0.5);
+        this.queue = this.ids.filter((g) => g !== this.id).sort(() => Math.random() - 0.5);
         if (this.id) this.queue.unshift(this.id);
       }
       this.id = this.queue.pop();
@@ -40,6 +41,7 @@ class Minigames {
     this.phase = 'intro';
     this.timer = 4;
     this.ending = undefined;
+    this.fallen = []; // out since the last step, by a step or by a press: they share a place
     this.places = []; // groups, last one standing at the end
     this.homes = [];
     this.gained = {};
@@ -47,6 +49,7 @@ class Minigames {
     for (const p of on) Object.assign(p, { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, kx: 0, kz: 0, ix: 0, iz: 0, act: false, hold: false, out: false, home: false, cool: 0, dash: 0, fast: 1, face: 0, wait: 0, when: null, seen: null, lag: 0, goal: null });
     this.g = {
       players: on, t: 0, rnd: Math.random, skill: this.skill, w: null,
+      press: (p) => { p.hold = true; this.arena.press(this.g, p); }, release: (p) => { p.hold = false; this.arena.release?.(this.g, p); },
       ev: (...e) => this.events.push(e),
       out: (p, how) => this.#out(p, how),
       home: (p) => { this.homes.push(p.slot); this.events.push(['home', p.slot]); },
@@ -70,6 +73,12 @@ class Minigames {
       const n = Math.max(1, Math.hypot(data.m[0], data.m[1]));
       p.ix = data.m[0] / n;
       p.iz = data.m[1] / n;
+    }
+    if (this.arena.press) { // the arena decides what the button does
+      if (this.phase !== 'play' || this.ending !== undefined || p.out) { if (data.a === 0) p.hold = false; return; }
+      if (data.a === 1 && !p.hold) this.g.press(p);
+      if (data.a === 0 && p.hold) this.g.release(p);
+      return;
     }
     if (data.a === 1) { p.act = true; p.hold = true; p.late = 0.12; }
     if (data.a === 0) p.hold = false;
@@ -118,16 +127,17 @@ class Minigames {
       if (this.ending <= 0) { this.ending = undefined; this.#endRound(); }
       return;
     }
-    this.fallen = []; // out in this very step: they share a place
     for (const p of g.players) if (p.bot && !p.out && !p.home) arena.bot(g, p, dt);
     arena.step(g, dt);
+    arena.after?.(g);
     for (const p of g.players) this.#move(p, dt);
-    if (!arena.fixed) this.#bumps();
+    if (!arena.fixed && !arena.own) this.#bumps();
     if (this.fallen.length) this.places.push(this.fallen);
+    this.fallen = [];
 
     const up = g.players.filter((p) => !p.out);
     const over = arena.race ? up.every((p) => p.home) : up.length <= (g.players.length > 1 ? 1 : 0);
-    if (over || g.t > ROUND_MAX) {
+    if (over || g.t > (arena.max ?? ROUND_MAX)) {
       this.ending = 0.9; // let the last fall be seen
       for (const p of up) p.vx = p.vz = 0;
     }
@@ -135,6 +145,7 @@ class Minigames {
 
   #move(p, dt) {
     const { g, arena } = this;
+    if (arena.own && !p.out) return;
     p.cool -= dt;
     p.dash -= dt;
     p.late = (p.late ?? 0) - dt; // a press just before landing still counts
@@ -245,9 +256,10 @@ class Minigames {
   padState(id) {
     const p = this.players.find((q) => q.id === id);
     if (!p) return { watching: true };
-    return { g: this.id, out: !!p.out && this.phase === 'play', play: this.phase === 'play', ghost: this.g.w?.ghost > 0 };
+    return { g: this.id, out: !!p.out && this.phase === 'play', play: this.phase === 'play', ghost: this.g.w?.ghost > 0, ...(this.phase === 'play' && !p.out ? this.arena.pad?.(this.g, p) : { on: false }) };
   }
 }
 
 /** @type {import('../../shared/contracts.js').ServerGame} */
+export const collection = (ids) => (ctx) => new Minigames(ctx, ids);
 export const minigames = { meta, create: (ctx) => new Minigames(ctx), ranking: (r) => groupBy(r.totals) };

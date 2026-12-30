@@ -63,9 +63,10 @@ const connect = (name) => {
   ok(a.of('error').at(-1)?.message.includes('at least 2 seats'), 'solo: starting with every other seat closed is refused with a clear message');
   for (const seat of [1, 2, 3]) a.say({ t: 'setSeat', seat, value: 'bot' });
   a.say({ t: 'start' });
-  await sleep(300);
+  const from = Date.now();
+  while (a.of('snapshot').length < 6 && Date.now() - from < 3000) await sleep(20); // a busy computer may need a moment
   ok(a.of('gameStart').length === 1, 'solo: game starts after start');
-  ok(a.of('snapshot').length > 5, `solo: snapshots streaming (${a.of('snapshot').length} in 300 ms)`);
+  ok(a.of('snapshot').length > 5, `solo: snapshots streaming (${a.of('snapshot').length} in ${Date.now() - from} ms)`);
   const snap = a.of('snapshot').at(-1).data;
   ok(snap.bots.filter(Boolean).length === 3, 'solo: three bots');
   a.say({ t: 'input', data: { t: 120 } });

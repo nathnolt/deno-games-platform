@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Games platform</title>
     <link rel="stylesheet" href="/client/party.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js" } }
+    </script>
   </head>
   <body>
     <div class="start">
@@ -19,5 +22,23 @@
         <button class="go">Join</button>
       </form>
     </div>
+    <script type="module">
+      // Browsers only allow sound after a click, and forget that click when another page is opened. So "TV game" does not open another page:
+      // the TV is put in place of this one, and the click you just made counts for the music.
+      import { unlockAudio } from '/client/sfx.js';
+      document.querySelector('.choice.main').addEventListener('click', async (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button || !HTMLScriptElement.supports?.('importmap')) return; // then the ordinary link
+        e.preventDefault();
+        unlockAudio();
+        history.pushState(null, '', '/tv');
+        window.addEventListener('popstate', () => location.reload());
+        document.title = 'TV game';
+        await new Promise((done) => { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/client/game-shell.css'; css.onload = css.onerror = done; document.head.append(css); });
+        const root = document.createElement('div');
+        root.id = 'tv';
+        document.body.replaceChildren(root);
+        import('/client/tv.js').catch(() => location.reload());
+      });
+    </script>
   </body>
 </html>

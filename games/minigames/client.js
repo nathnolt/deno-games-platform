@@ -11,7 +11,7 @@ const SEA = -5;
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 const PC_HINT = { tap: 'Space', hold: 'hold Space', stick: 'arrow keys or WASD', both: 'arrow keys or WASD, and Space' };
 
-class MinigamesView {
+export class MinigamesView {
   constructor(ctx) {
     this.ctx = ctx;
     this.me = ctx.me.slot;
@@ -68,6 +68,7 @@ class MinigamesView {
 
   #newRound(s) {
     this.hud.clearBanner();
+    this.props?.end?.();
     if (this.world) this.stage.drop(this.world);
     for (const m of this.monkeys.values()) this.stage.drop(m.g);
     this.monkeys.clear();
@@ -127,7 +128,7 @@ class MinigamesView {
       const { g } = m;
       g.visible = y > SEA - 2;
       g.position.set(x, y, z);
-      m.shade.visible = !out && y > -0.2;
+      m.shade.visible = !out && y > -0.2 && !this.props.noShade;
       m.shade.position.set(x, 0.035, z);
       const fixed = b.g === 'rope';
       const want = fixed ? 0 : speed > 0.3 || b.ph === 'play' ? Math.PI / 2 - face : 0;
@@ -139,10 +140,11 @@ class MinigamesView {
       g.rotation.x = m.spin;
       g.userData.pose(dt, { run: speed, air: y > 0.03 || !!out, cheer, dash: !!(flags & 4) });
       const at = !out && show ? stage.project(x, y + 1.95, z) : null;
-      if (at) this.hud.tag(slot, ...at); else this.hud.tag(slot, 0, 0, null);
+      const text = this.props.text?.(slot, b.w);
+      if (at) this.hud.tag(slot, ...at, text ? `${this.hud.name(slot)}: ${text}` : undefined); else this.hud.tag(slot, 0, 0, null);
     }
     for (const [slot, m] of this.monkeys) if (!b.p.some((p) => p[0] === slot)) { stage.drop(m.g); this.world.remove(m.shade); this.monkeys.delete(slot); this.hud.tag(slot, 0, 0, null); }
-    this.props.frame({ a: a.r === b.r ? a.w : b.w, b: b.w, alpha }, dt, time, { hud: this.hud, at: this.#at });
+    this.props.frame({ a: a.r === b.r ? a.w : b.w, b: b.w, alpha, snap: b }, dt, time, { hud: this.hud, at: this.#at });
     const [pos, look] = this.props.cam;
     const fit = Math.max(1, 1.7 / stage.camera.aspect);
     const near = b.ph === 'intro' ? 0.86 : 1;

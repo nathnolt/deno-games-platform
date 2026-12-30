@@ -5,6 +5,7 @@
 //   bot(g, p, dt)     fill in p.ix, p.iz, p.act like a person would
 //   snap(g)           what the clients need to draw it
 // Movement, jumping, falling and bumping into each other are done by server.js.
+import { ARENAS1 } from './arenas1.js';
 import { DISC, FIELD, PANIC, PR, ROPE, TILES, TRACK } from './shared.js';
 
 const TAU = Math.PI * 2;
@@ -209,65 +210,6 @@ export const ARENAS = {
     snap: (g) => g.w.c.map((c) => [r2(c.x), r2(c.z), r2(c.k), c.big ? 1 : 0]),
   },
 
-  bomb: {
-    start(g) { ring(g.players, 3.8); g.w = { on: null, fuse: 0, wait: 1, cool: 0 }; },
-    step(g, dt) {
-      const w = g.w;
-      keepIn(g);
-      const alive = g.players.filter((p) => !p.out);
-      if (!w.on || w.on.out) {
-        w.on = null;
-        w.wait -= dt;
-        if (w.wait <= 0 && alive.length) {
-          w.on = alive[Math.floor(g.rnd() * alive.length)];
-          w.fuse = 4.5 + g.rnd() * 4.5;
-          w.cool = 0.6;
-          g.ev('got', w.on.slot);
-        }
-        return;
-      }
-      w.fuse -= dt;
-      w.cool -= dt;
-      w.on.fast = 1.16;
-      if (w.cool <= 0) {
-        const t = alive.find((p) => p !== w.on && Math.hypot(p.x - w.on.x, p.z - w.on.z) < PR * 2 + 0.22);
-        if (t) { w.on.fast = 1; w.on = t; w.cool = 0.55; g.ev('got', t.slot); }
-      }
-      if (w.fuse > 0) return;
-      const p = w.on;
-      g.ev('boom', r2(p.x), r2(p.z));
-      p.fast = 1;
-      p.vy = 16;
-      p.y = 0.05;
-      g.out(p, 'boom');
-      w.on = null;
-      w.wait = 0.9;
-    },
-    bot(g, p, dt) {
-      p.wait = (p.wait ?? 0) - dt;
-      if (p.wait > 0) return;
-      p.wait = 0.08 + g.rnd() * 0.2 * g.skill;
-      const b = g.w.on;
-      if (!b) { p.ix = p.iz = 0; return; }
-      if (b === p) {
-        const t = g.players.filter((q) => q !== p && !q.out).sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z))[0];
-        if (t) steer(p, t.x, t.z, 0);
-        return;
-      }
-      const d = Math.hypot(p.x - b.x, p.z - b.z) || 1;
-      if (d > 6) return steer(p, p.x * 0.6, p.z * 0.6);
-      let best = -1e9;
-      for (let i = 0; i < 12; i++) { // the direction that ends furthest from the carrier, walls included
-        const a = (i / 12) * TAU;
-        const x = clamp(p.x + Math.cos(a) * 2.5, -FIELD.w / 2 + PR, FIELD.w / 2 - PR);
-        const z = clamp(p.z + Math.sin(a) * 2.5, -FIELD.d / 2 + PR, FIELD.d / 2 - PR);
-        const rate = Math.hypot(x - b.x, z - b.z) - Math.hypot(x, z) * 0.12 + g.rnd() * 0.5 * g.skill;
-        if (rate > best) { best = rate; p.ix = Math.cos(a); p.iz = Math.sin(a); }
-      }
-    },
-    snap: (g) => [g.w.on?.slot ?? -1, r2(Math.max(0, g.w.fuse))],
-  },
-
   colors: {
     start(g) { ring(g.players, 3); g.w = { n: 0 }; this.next(g); },
     next(g) {
@@ -352,4 +294,5 @@ export const ARENAS = {
     },
     snap: (g) => g.w.look,
   },
+  ...ARENAS1,
 };

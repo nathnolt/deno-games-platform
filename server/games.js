@@ -8,11 +8,13 @@ import { golf } from '../games/golf/server.js';
 import { bowling } from '../games/bowling/server.js';
 import { mortars } from '../games/mortars/server.js';
 import { minigames } from '../games/minigames/server.js';
+import { onebutton } from '../games/onebutton/server.js';
 import { racing } from '../games/racing/server.js';
 import { billiards } from '../games/billiards/server.js';
 
 const availableGames = [
 	minigames,
+	onebutton,
 	mortars,
 	racing,
 	golf,

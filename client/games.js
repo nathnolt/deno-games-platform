@@ -5,6 +5,7 @@ import { balance } from '../games/balance/client.js';
 import { bombers } from '../games/bombers/client.js';
 import { zendo } from '../games/zendo/client.js';
 import { minigames } from '../games/minigames/client.js';
+import { onebutton } from '../games/onebutton/client.js';
 import { mortars } from '../games/mortars/client.js';
 import { racing } from '../games/racing/client.js';
 import { golf } from '../games/golf/client.js';
@@ -13,6 +14,7 @@ import { billiards } from '../games/billiards/client.js';
 
 const availableGames = [
 	minigames,
+	onebutton,
 	mortars,
 	racing,
 	golf,

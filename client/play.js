@@ -6,6 +6,7 @@ import { LEVELS } from './music.js';
 /** What a phone does in each game. No game is drawn here, so nothing heavy is ever loaded. */
 const PADS = {
   minigames: () => import('/games/minigames/pad.js'),
+  onebutton: () => import('/games/onebutton/pad.js'),
   mortars: () => import('/games/mortars/pad.js'),
   racing: () => import('/games/racing/pad.js'),
   golf: () => import('/games/golf/pad.js'),
@@ -296,7 +297,7 @@ class Phone {
       return box;
     });
     const bots = party.canBots ? [this.#yesNo('Bots in empty seats', party.bots, (on) => this.act('bots', { on }))] : [];
-    this.#scroll(fresh, el('div', { class: 'page' }, el('img', { src: `/games/${g.id}/cover.webp`, alt: '' }), el('p', {}, g.phone.how), ...bots, ...loose, ...groups),
+    this.#scroll(fresh, el('div', { class: 'page' }, el('div', { class: 'top' }, el('img', { src: `/games/${g.id}/cover.webp`, alt: '' }), el('p', {}, g.phone.how)), ...bots, ...loose, ...groups),
       el('div', { class: 'foot' }, el('button', { class: 'playbtn press', onclick: () => { buzz(25); this.act('start', { gameId: g.id }); } }, 'Play')));
   }
 

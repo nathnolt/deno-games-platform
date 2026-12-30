@@ -79,23 +79,26 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 
 | Game | Players | One line |
 |---|---|---|
-| **Last Monkey Standing** (`minigames`) | 1-8, all at once | 8 mini-games: rope, crumbling floor, belly bump, spinning log, coconut rain, hot pineapple, colour panic, sleepy gorilla |
+| **Last Monkey Standing** (`minigames`) | 1-8, all at once | 8 mini-games: rope, crumbling floor, belly bump, spinning log, coconut rain, tangled vines, colour panic, sleepy gorilla |
+| **One Button Party** (`onebutton`) | 1-8, all at once | 8 games in which the whole phone screen is one button: bow duel, duck count, flap flap, fill it up, long leap, banana snatch, jump the rope, sleepy gorilla |
 | **Monkey Mortars** (`mortars`) | 2-8, turns | artillery in 6 generated, destructible worlds (jungle, canyon, ice, volcano, moon, cave) with their own gravity, grip and wind; 12 weapons and tools, crates, rising water |
 | **Slot Racers** (`racing`) | 1-8, all at once | digital slot cars on 5 tracks with 4 lanes: a speed lever that stays where you put it, two lane buttons. A red sign means too fast for the next corner; optional fuel |
-| **Monkey Golf** (`golf`) | 1-8, turns | 27 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them; geysers, trampolines, wormholes, wind; 4 clubs, a map, 6 power-ups |
+| **Monkey Golf** (`golf`) | 1-8, turns | 51 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them, 9 per game (or 3, 6, 18), from easier to harder and different every time; geysers, trampolines, wormholes, wind; 4 clubs, a map, 6 power-ups |
 | **Monkey Bowling** (`bowling`) | 1-8, turns | curve the ball after the throw; a strike leaves a peel for the leader |
 | **Monkey Billiards** (`billiards`) | 1-8, turns | nine-ball, or a points race |
 
-- New golf hole: add an entry to a world's list (`ISLANDS`, `FROST`, `VOLCANO`, `MOON`) in `games/golf/course.js` and its number to `TOURS`. Walls appear by themselves. `tests/monkeys.test.js` checks that it can be finished.
+- New golf hole: add an entry to a world's list (`ISLANDS`, `FROST`, `VOLCANO`, `MOON`) in `games/golf/course.js`, or to the harder ones in `holes2.js`. The place in the list is how hard it is, games pick from it by themselves. Walls appear by themselves. `tests/monkeys.test.js` checks that it can be finished.
 - New weapon: a line in `WEAPONS` (`games/mortars/shared.js`), what it does in `server.js`, a picture in `art.js`; the phone's weapon page follows by itself.
 - New Mortars world: a line in `WORLDS`, its shape in `makeWorld`, its colours in `THEMES` in `client.js`.
 - New race track: a list of corner points in `games/racing/track.js`; crossings, start and pit appear by themselves.
 - Other music: `TRACK` in `client/music.js` says which game plays what.
 - Things that happened go to the screens once, with the next `snapshot()` (`ev`). Take the list and empty it there, not in `update()`: otherwise what an input caused in between gets lost.
-- New mini-game: a line in `games/minigames/shared.js`, rules in `arenas.js`, looks in `props.js`.
+- New mini-game: a line in `games/minigames/shared.js`, rules in `arenas.js`, looks in `props.js`. Name it in `GAME_IDS` (Last Monkey Standing) or `ONE_IDS` (One Button Party), or both.
+- New one-button game: the same, with `press` and `release` in `arenas1.js` (explained at its top), looks in `props1.js`. With `control: 'tap'` or `'hold'` the phone becomes one big button; `pad` says what is written on it.
 
 ## Good to know
 
+- Sound: browsers stay silent until somebody clicks. The click on **TV game** counts, so start at `/`. A TV that opens `/tv` directly needs one click or key first.
 - Phones only keep their screen on by themselves on **https** pages. On plain http a phone may lock between turns; it reconnects when unlocked.
 - iPhones have no vibration in the browser, so the "your turn" buzz is Android only. The phone also turns bright, and the TV says it.
 - TVs: the page needs a browser from about 2021 (import maps). Older sets get a message; use a laptop with HDMI, or an Android TV / Fire TV stick.

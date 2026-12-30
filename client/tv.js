@@ -1,12 +1,13 @@
 import { el } from './dom.js';
 import { Connection } from './net.js';
 import { LEVELS, musicLevel, playMusic } from './music.js';
-import { play, unlockAudio } from './sfx.js';
+import { audio, play, unlockAudio } from './sfx.js';
 import qrcode from './vendor/qrcode.js';
 
 /** The games are loaded when they are needed: a TV has better things to do than reading all of them at the start. */
 const LOAD = {
   minigames: () => import('/games/minigames/client.js'),
+  onebutton: () => import('/games/onebutton/client.js'),
   mortars: () => import('/games/mortars/client.js'),
   racing: () => import('/games/racing/client.js'),
   golf: () => import('/games/golf/client.js'),
@@ -270,7 +271,7 @@ class Tv {
       el('div', { class: 'bigcode' }, party.code),
       el('ul', { class: 'people' }, ...party.players.map((p) => el('li', { class: p.online ? '' : 'away', style: `--c:${p.color}` },
         el('span', {}, p.name), p.id === party.leaderId ? el('small', {}, 'host') : '', p.points ? String(p.points) : ''))),
-      this.pc ? '' : el('button', { class: 'corner', onclick: () => this.#fullscreen() }, 'Full screen and sound'));
+      this.pc ? '' : el('button', { class: 'corner', onclick: () => this.#fullscreen() }, audio.ctx?.state === 'running' ? 'Full screen' : 'Full screen and sound'));
   }
 
   #grid(party, game) {
@@ -324,3 +325,4 @@ class Tv {
   }
 }
 window.tv = new Tv(document.getElementById('tv'));
+unlockAudio(); // after a click on the start page, or where this site may always play sound

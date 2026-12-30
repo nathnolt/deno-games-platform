@@ -3549,7 +3549,7 @@ void main() {
     const cu = this.snap?.ph === PHASE.MENU ? null : this.snap?.cu;
     const held = new Set();
     for (const v of this.bodyViews.values()) if (v.st === BODY.HELD || v.st === BODY.HELD_BAD) held.add(v.owner);
-    const size = (CURSOR_SIZE * (this.ctx.tv ? 2 : 1) * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.renderer.domElement.clientHeight);
+    const size = (CURSOR_SIZE * (this.ctx.tv ? 1.3 : 1) * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.renderer.domElement.clientHeight);
     const k = 1 - Math.exp(-dt * 25);
     for (const [slot, h] of this.handViews) {
       if (cu?.[slot] && slot !== this.ctx.me.slot) continue;
@@ -3576,7 +3576,8 @@ void main() {
         h.sprite.material.map = this.#handTexture(kind, color);
         h.sprite.material.needsUpdate = true;
         const [hx, hy] = handHot(kind);
-        h.sprite.center.set(hx / 32, 1 - hy / 32); // (the hot spot of the hand is at the pointer)
+        if (this.ctx.tv && kind === 'fist') h.sprite.center.set(0.5, 0.86);
+        else h.sprite.center.set(hx / 32, 1 - hy / 32); // (the hot spot of the hand is at the pointer)
       }
       let [tx, ty] = c;
       const at = c.length > 3 ? this.tableViews.get(c[3])?.cur : null; // a phone's hand at the table: on the block it would take, seen along the line of sight
@@ -3585,6 +3586,12 @@ void main() {
         const f = cam.z / (cam.z - at.z);
         tx = cam.x + (at.x - cam.x) * f;
         ty = cam.y + (at.y - cam.y) * f;
+      }
+      if (this.ctx.tv && (at || kind === 'fist')) { // below the block, never on it: people have to see what they are holding
+        const row = kind === 'fist' ? this.snap.b.find((r) => r[7] === sl) : null;
+        const sh = getShape(row ? SHAPE_KEYS[row[1]] : this.tableViews.get(c[3]).shapeKey);
+        const turn = row ? row[5] : 0;
+        ty -= (Math.abs(Math.cos(turn)) * sh.h + Math.abs(Math.sin(turn)) * sh.w) / 2 + 0.15;
       }
       h.x += (tx - h.x) * k;
       h.y += (ty - h.y) * k;

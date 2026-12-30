@@ -13,17 +13,25 @@ export const GAMES = {
   sumo: { name: 'Belly Bump', how: 'Push the others off, button to charge', control: 'both', button: 'Charge' },
   log: { name: 'Spinning Log', how: 'Jump over the log', control: 'both' },
   rain: { name: 'Coconut Rain', how: 'Stay out of the shadows', control: 'stick' },
-  bomb: { name: 'Hot Pineapple', how: 'Touch somebody to pass it on', control: 'stick' },
+  trails: { name: 'Tangled Vines', how: 'Do not touch a vine. The button jumps over one', control: 'both' },
   colors: { name: 'Colour Panic', how: 'Run to the colour on the screen', control: 'both' },
-  freeze: { name: 'Sleepy Gorilla', how: 'Hold to run, let go when he looks', control: 'hold', button: 'Run' },
+  freeze: { name: 'Sleepy Gorilla', how: 'Hold to run, let go when he looks', control: 'hold', button: 'Hold to run' },
+  archers: { name: 'Bow Duel', how: 'Press for the angle, press for the power. One hit and you are out', control: 'tap', button: 'Wait for your turn' },
+  ducks: { name: 'Duck Count', how: 'One press for every duck. Only ducks!', control: 'tap', button: 'One more duck' },
+  flap: { name: 'Flap Flap', how: 'Every press is a flap. Stay in the air', control: 'tap', button: 'Flap' },
+  fill: { name: 'Fill It Up', how: 'Hold to pour, let go at the line', control: 'hold', button: 'Hold to pour' },
+  leap: { name: 'Long Leap', how: 'Hold for a longer jump, then let go', control: 'hold', button: 'Hold, then let go' },
+  snatch: { name: 'Banana Snatch', how: 'Press when you see a banana. Only a banana!', control: 'tap', button: 'Mine!' },
 };
-export const GAME_IDS = Object.keys(GAMES);
+/** The two collections made of these: with a stick (this game), and with one button (games/onebutton). */
+export const GAME_IDS = ['rope', 'tiles', 'sumo', 'log', 'rain', 'trails', 'colors', 'freeze'];
+export const ONE_IDS = ['rope', 'freeze', 'archers', 'ducks', 'flap', 'fill', 'leap', 'snatch'];
 
 /** @type {import('../../shared/settings.js').GameMeta} */
 export const meta = {
   id: 'minigames',
   name: 'Last Monkey Standing',
-  description: `${GAME_IDS.length} quick games where everybody plays at once and the last one standing wins: jump the rope, crumbling floors, belly bumps and more.`,
+  description: `${GAME_IDS.length} quick games where everybody plays at once and the last one standing wins: tangled vines, crumbling floors, belly bumps and more.`,
   minPlayers: 1,
   maxPlayers: 8,
   seatNames: COLOR_NAMES,
@@ -45,6 +53,12 @@ export const PR = 0.62; //        monkey radius
 export const ROPE = { R: 3.9, y: 3.75 };
 export const TILES = { n: 11, m: 7, size: 1.7 };
 export const DISC = { sumo: 8.2, log: 8 };
-export const FIELD = { w: 18, d: 10 }; // rain, bomb
+export const FIELD = { w: 18, d: 10 }; // rain
+export const VINES = { w: 23, d: 13, c: 0.25, n: 92, m: 52 };
+export const ARCH = { w: 31, r: 1.15, g: 13, sea: -3.4 };
+export const WALK = { x: 13, z: 5.2, kinds: ['ducks', 'geese', 'chicks', 'penguins', 'pigs'], one: ['duck', 'goose', 'chick', 'penguin', 'pig'], twins: [2, 0, 0, 1, 2] }; // twins: what looks most like it
+export const FLAP = { x: 17, top: 10.5, r: 0.8 };
+export const CUP = { h: 2 };
+export const LEAP = { min: 1.4, max: 8.4, time: 1.35 };
 export const PANIC = { n: 6, m: 4, size: 2.7, colors: ['#ff5a4f', '#3d9bff', '#3ecf6b', '#ffc93c', '#b06bff'], names: ['RED', 'BLUE', 'GREEN', 'YELLOW', 'PURPLE'] };
 export const TRACK = { from: -11, to: 9.5 };

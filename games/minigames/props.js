@@ -2,6 +2,7 @@
 //   w = the arena part of the snapshot ({ a, b, alpha } so that motion can be smoothed)
 import { SMALL, SPHERE, THREE, mat, palm, part, rock } from '../../client/stage3d.js';
 import { play } from '../../client/sfx.js';
+import { PROPS1 } from './props1.js';
 import { DISC, FIELD, PANIC, ROPE, TILES, TRACK } from './shared.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -169,41 +170,6 @@ export const PROPS = {
     };
   },
 
-  bomb(stage, g) {
-    field(g);
-    for (const [x, z] of [[-10.5, -6], [10.5, -6.3], [-11, 4]]) { const p = palm(4.4); p.position.set(x, -0.4, z); g.add(p); }
-    const b1 = new THREE.Group();
-    const body = part(SPHERE, mat('#f5b32f'), 0, 0, 0, 0.42, 0.55, 0.42);
-    b1.add(body);
-    for (let i = 0; i < 5; i++) { const l = part(new THREE.ConeGeometry(0.12, 0.6, 4), mat('#3f9b45'), Math.cos(i * 1.26) * 0.14, 0.72, Math.sin(i * 1.26) * 0.14, 1); l.rotation.set(Math.sin(i * 1.26) * 0.5, 0, -Math.cos(i * 1.26) * 0.5); b1.add(l); }
-    const spark = part(SMALL, new THREE.MeshBasicMaterial({ color: '#fff4b0' }), 0, 1.05, 0, 0.16);
-    b1.add(spark);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.05, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff4b3a', transparent: true, depthWrite: false }));
-    g.add(b1, ring);
-    let tick = 0;
-    return {
-      cam: [[0, 14, 11.5], [0, -0.5, 0.5]],
-      frame({ b }, dt, t, { at }) {
-        const p = b[0] >= 0 ? at(b[0]) : null;
-        b1.visible = ring.visible = !!p;
-        if (!p) return;
-        const hot = Math.max(0, 1 - b[1] / 5);
-        b1.position.set(p.x, p.y + 2.5 + Math.sin(t * 8) * 0.08, p.z);
-        b1.scale.setScalar(1 + Math.sin(t * (9 + hot * 26)) * 0.12 * (0.4 + hot));
-        body.material.emissive.setRGB(hot * (Math.sin(t * (9 + hot * 26)) > 0 ? 0.9 : 0.1), 0, 0);
-        spark.scale.setScalar(0.1 + Math.random() * 0.14);
-        ring.position.set(p.x, 0.04, p.z);
-        ring.scale.setScalar(1 + Math.sin(t * 9) * 0.1);
-        tick -= dt;
-        if (tick <= 0) { tick = Math.max(0.12, b[1] * 0.11); play('tick'); }
-      },
-      event(e, { hud }) {
-        if (e[0] === 'got') { play('boing'); }
-        if (e[0] === 'boom') { play('boom'); stage.burst(e[1], 1, e[2], ['#fff1b8', '#ff9f2e', '#ff5a4f', '#f5b32f'], 60, 14, 0.26); }
-      },
-    };
-  },
-
   colors(stage, g) {
     const list = Array.from({ length: PANIC.n * PANIC.m }, (_, k) => {
       const x = ((k % PANIC.n) + 0.5 - PANIC.n / 2) * PANIC.size;
@@ -300,4 +266,5 @@ export const PROPS = {
       },
     };
   },
+  ...PROPS1,
 };
