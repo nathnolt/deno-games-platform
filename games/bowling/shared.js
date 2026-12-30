@@ -13,7 +13,7 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Your turn: pull back anywhere, let go to bowl, then slide left or right to curve the ball.', botSeats: 2 },
+  phone: { how: 'Your turn: pull back and let go, or hold the button for power. Then curve the ball with the arrows.', botSeats: 2 },
   settings: [
     { type: 'select', key: 'frames', label: 'Frames', default: '5', options: [{ value: '3', label: '3 (quick)' }, { value: '5', label: '5' }, { value: '10', label: '10 (full game)' }] },
     { type: 'number', key: 'shotTime', label: 'Seconds per throw', min: 8, max: 40, step: 2, default: 20 },

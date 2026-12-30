@@ -37,7 +37,12 @@ bob.say({ t: 'party', a: 'nav', k: 'right' });
 ok(tv.count('nav') === 1 && tv.party.players[1].vote, "somebody else's swipe is a vote");
 bob.say({ t: 'party', a: 'start', gameId: 'golf' });
 ok(tv.party.phase === 'menu', 'only the leader can start');
-ann.say({ t: 'party', a: 'select', gameId: 'golf' });
+bob.say({ t: 'party', a: 'select', gameId: 'bowling', open: true });
+ok(!tv.party.open, 'only the leader opens a game page');
+ann.say({ t: 'party', a: 'select', gameId: 'golf', open: true });
+ok(tv.party.open && tv.party.selected === 'golf', 'a tap on a game opens its page on the TV too');
+ann.say({ t: 'party', a: 'open', on: false });
+ok(!tv.party.open, 'and back closes it');
 ann.say({ t: 'party', a: 'settings', settings: { holes: '9', shotTime: 9999 } });
 ok(tv.party.settings.holes === '9' && tv.party.settings.shotTime === 60, 'settings are checked');
 
@@ -65,7 +70,7 @@ await sleep(120);
 ok(tv2.last('partyJoined').code === code && tv2.last('gameStart') && tv2.count('snapshot') > 0, 'a refreshed TV continues the same party and match');
 
 ann2.say({ t: 'party', a: 'menu' });
-ok(tv2.party.phase === 'menu', 'the leader can stop a game');
+ok(tv2.party.phase === 'menu' && !tv2.party.open, 'the leader can stop a game');
 
 // a mixed party: a PC gets the picture and can play too
 const pc = phone(code, 'Pat', { kind: 'pc' });

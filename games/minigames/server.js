@@ -87,7 +87,6 @@ class Minigames {
 
   update(dt) {
     try {
-      this.events = [];
       if (this.finished) return;
       if (this.phase !== 'play') {
         this.timer -= dt;
@@ -226,20 +225,22 @@ class Minigames {
   }
 
   snapshot() {
+    const ev = this.events; // each event goes out exactly once, also those caused by an input between two updates
+    this.events = [];
     return {
       ph: this.phase, g: this.id, r: this.round, n: this.s.rounds, tl: Math.max(0, Math.ceil(this.timer)),
       p: this.g.players.map((p) => [p.slot, r2(p.x), r2(p.y), r2(p.z), r2(p.face), (p.out ? 1 : 0) | (p.home ? 2 : 0) | (p.dash > 0 ? 4 : 0), r2(Math.hypot(p.vx, p.vz))]),
       w: this.arena.snap(this.g),
       pt: Object.fromEntries(this.players.filter((p) => !p.left).map((p) => [p.slot, p.points])),
       gain: this.phase === 'result' ? this.gained : null, win: this.phase === 'result' ? this.winners : null,
-      bots: this.players.filter((p) => p.bot).map((p) => p.slot), ev: this.events,
+      bots: this.players.filter((p) => p.bot).map((p) => p.slot), ev,
     };
   }
 
   padState(id) {
     const p = this.players.find((q) => q.id === id);
     if (!p) return { watching: true };
-    return { control: GAMES[this.id].control, out: !!p.out && this.phase === 'play', play: this.phase === 'play' };
+    return { g: this.id, out: !!p.out && this.phase === 'play', play: this.phase === 'play' };
   }
 }
 

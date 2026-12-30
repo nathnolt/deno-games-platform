@@ -25,7 +25,7 @@ export class Stage {
     this.scene.fog = new THREE.Fog(sky, ...fog);
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 400);
     this.look = new THREE.Vector3();
-    this.scene.add(new THREE.HemisphereLight('#fffbe8', '#5fa58f', 1.7));
+    this.scene.add(this.air = new THREE.HemisphereLight('#fffbe8', '#5fa58f', 1.7));
     this.sun = new THREE.DirectionalLight('#fff0c9', 2.1);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -48,6 +48,29 @@ export class Stage {
     this.resize();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.#frame);
+  }
+
+  /** Another world: colours of sky, sea and light. `glow` makes the sea shine by itself (lava). */
+  theme({ sky, sea, glow = '#000000', air = '#fffbe8', ground = '#5fa58f', bright = 1.7, sun = '#fff0c9', strong = 2.1, stars = false }) {
+    this.scene.background.set(sky);
+    this.scene.fog.color.set(sky);
+    this.air.color.set(air);
+    this.air.groundColor.set(ground);
+    this.air.intensity = bright;
+    this.sun.color.set(sun);
+    this.sun.intensity = strong;
+    if (this.sea) {
+      this.sea.visible = !!sea;
+      this.sea.material = new THREE.MeshLambertMaterial({ color: sea ?? '#000000', emissive: glow, flatShading: true });
+    }
+    if (stars && !this.stars) {
+      const at = Float32Array.from({ length: 2100 }, () => Math.random() - 0.5);
+      for (let i = 0; i < at.length; i += 3) { const k = 170 / Math.hypot(at[i], at[i + 1], at[i + 2]); at[i] *= k; at[i + 1] *= k; at[i + 2] *= k; }
+      const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3));
+      this.stars = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, fog: false }));
+      this.scene.add(this.stars);
+    }
+    if (this.stars) this.stars.visible = stars;
   }
 
   aimSun(x, z) {

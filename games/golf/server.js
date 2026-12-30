@@ -1,6 +1,6 @@
 import { groupBy } from '../../shared/ranking.js';
-import { INTRO, MAX_STROKES, RESULT, meta } from './shared.js';
-import { HOLES, STEP, TOURS, collideBalls, distanceField, facing, makeBall, rateShot, shoot, stepBall, teeBall } from './course.js';
+import { INTRO, ITEMS, MAX_STROKES, RESULT, meta } from './shared.js';
+import { HOLES, STEP, collideBalls, distanceField, facing, floorAt, isLava, makeBall, rateShot, shoot, stepBall, teeBall, tourOf, worldOf } from './course.js';
 
 const SKILL = { easy: { tries: 10, angle: 0.1, power: 0.12 }, normal: { tries: 26, angle: 0.035, power: 0.05 }, hard: { tries: 60, angle: 0.008, power: 0.012 } };
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -14,10 +14,10 @@ class Golf {
   constructor(ctx) {
     this.ctx = ctx;
     this.s = ctx.settings;
-    this.tour = TOURS[this.s.holes] ?? TOURS[3];
+    this.tour = tourOf(this.s.world, this.s.holes);
     this.skill = SKILL[this.s.botSkill] ?? SKILL.normal;
     const seats = [...ctx.players.map((p) => [p.slot, p.id]), ...ctx.bots.map((slot) => [slot, null])].sort((a, b) => a[0] - b[0]);
-    this.players = seats.map(([slot, id]) => ({ slot, id, bot: !id, ball: null, last: null, strokes: 0, done: false, scores: [], left: false }));
+    this.players = seats.map(([slot, id]) => ({ slot, id, bot: !id, ball: null, last: null, strokes: 0, done: false, scores: [], left: false, item: -1 }));
     this.turn = null;
     this.index = -1;
     this.acc = 0;
@@ -33,9 +33,60 @@ class Golf {
     this.timer = INTRO;
     this.clock = 0; // moves the obstacles
     this.turn = null;
+    this.boxes = this.s.items ? this.#placeBoxes() : [];
+    for (const p of this.players) if (this.s.items && p.item < 0) p.item = this.#gift(p); // everybody starts a hole with something
     for (const p of this.players) Object.assign(p, { ball: null, strokes: 0, done: p.left }); // a ball appears on the tee when its first turn comes
     // whoever is ahead tees off first
     this.order = this.players.filter((p) => !p.left).sort((a, b) => this.#total(a) - this.#total(b) || a.slot - b.slot);
+  }
+
+  #gift = (p) => Math.floor(Math.random() * (p.bot ? 3 : ITEMS.length));
+
+  /** Three boxes, on open ground. */
+  #placeBoxes() {
+    const h = this.hole;
+    const out = [];
+    const [w, d] = [Math.max(...h.pieces.map((p) => p.x + p.w)), Math.max(...h.pieces.map((p) => p.z + p.d))];
+    const things = [[...h.cup, 2.5], [...h.tee, 4], ...(h.posts ?? []).map((q) => [q.x, q.z, q.r + 1]), ...(h.spinners ?? []).map((q) => [q.x, q.z, 1.6]), ...(h.sliders ?? []).map((q) => [q.x, q.z, 2]),
+      ...(h.jets ?? []).map((q) => [q.x, q.z, q.r + 0.8]), ...(h.portals ?? []).flatMap((q) => [[...q.a, 1.8], [...q.b, 1.8]])];
+    for (let n = 0; n < 300 && out.length < 3; n++) {
+      const x = Math.random() * w;
+      const z = Math.random() * d;
+      const clear = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => floorAt(h, x + a, z + b) !== null && !isLava(h, x + a, z + b));
+      if (clear && [...things, ...out.map((o) => [...o, 5])].every(([a, b, r]) => Math.hypot(a - x, b - z) > r)) out.push([round2(x), round2(z)]);
+    }
+    return out;
+  }
+
+  /** The power-up of the player whose turn it is. */
+  #use() {
+    const p = this.turn;
+    const item = ITEMS[p.item];
+    const rolling = this.phase === 'roll' && !p.done && p.ball.moving;
+    if (!item || !(rolling ? item.when !== 'aim' : this.phase === 'aim' && item.when !== 'roll')) return;
+    const b = p.ball;
+    if (item.when === 'aim') this.armed = p.item;
+    else if (item.id === 'boom') {
+      for (const q of this.players) {
+        if (q === p || !q.ball || q.done) continue;
+        const dx = q.ball.x - b.x;
+        const dz = q.ball.z - b.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d > 8) continue;
+        const v = 6 + 13 * (1 - d / 8);
+        Object.assign(q.ball, { vx: (dx / d) * v, vz: (dz / d) * v, vy: 5, moving: true, still: 0 });
+      }
+    } else if (item.id === 'hop') {
+      if (b.vy > 3) return; // already in the air
+      b.vy = 2.1 * Math.sqrt(worldOf(this.hole).g);
+    } else if (item.id === 'brake') { b.vx *= 0.06; b.vz *= 0.06; } else if (item.id === 'rocket') {
+      const v = Math.hypot(b.vx, b.vz) || 1;
+      const to = Math.min(24, v + 13);
+      b.vx *= to / v;
+      b.vz *= to / v;
+    }
+    this.events.push(['use', p.slot, p.item]);
+    p.item = -1;
   }
 
   /** The next player who still has to get in, going round in order. */
@@ -53,6 +104,7 @@ class Golf {
     next.last = { x: next.ball.x, z: next.ball.z };
     this.yaw = facing(this.hole, next.ball.x, next.ball.z);
     this.aim = null;
+    this.armed = -1;
     this.plan = null;
     this.think = 0.8 + Math.random() * 0.8;
     this.phase = 'aim';
@@ -63,6 +115,7 @@ class Golf {
   // ── GameInstance ──
   /** Angles are relative to where the camera looks: 0 = straight ahead, positive = to the right. A phone needs to know nothing else. */
   onInput(id, data) {
+    if (data?.use === 1 && this.turn?.id === id) return this.#use();
     if (this.phase !== 'aim' || this.turn?.id !== id || !data || typeof data !== 'object') return;
     if (data.aim === null) this.aim = null;
     const pair = data.shoot ?? data.aim;
@@ -85,7 +138,9 @@ class Golf {
   #shoot(angle, power) {
     if (power < 0.03) return void (this.aim = null);
     const p = this.turn;
-    p.strokes++;
+    if (ITEMS[this.armed]?.id !== 'free') p.strokes++;
+    p.ball.magnet = ITEMS[this.armed]?.id === 'magnet';
+    this.armed = -1;
     shoot(p.ball, this.yaw + angle, power);
     this.aim = null;
     this.phase = 'roll';
@@ -95,7 +150,6 @@ class Golf {
 
   update(dt) {
     try {
-      this.events = [];
       if (this.finished) return;
       this.timer -= dt;
       this.acc += dt;
@@ -121,6 +175,7 @@ class Golf {
           p.scores[this.index] = MAX_STROKES + 1;
           this.events.push(['out', p.slot, 0]);
         }
+        if (p.ball) p.ball.magnet = false;
         this.phase = 'pause';
         this.timer = p.done ? 1.6 : 0.6;
       }
@@ -140,6 +195,12 @@ class Golf {
       } else if (r === 'fall') {
         this.events.push(['splash', p.slot, round2(p.ball.x), round2(p.ball.z)]);
         p.ball = makeBall(this.hole, p.last.x, p.last.z);
+      } else if (p.ball.moving && p.item < 0) {
+        const k = this.boxes.findIndex(([x, z]) => Math.hypot(x - p.ball.x, z - p.ball.z) < 1.15);
+        if (k < 0) continue;
+        const [x, z] = this.boxes.splice(k, 1)[0];
+        p.item = this.#gift(p);
+        this.events.push(['box', p.slot, p.item, x, z]);
       }
     }
     if (!this.s.bump) return;
@@ -172,6 +233,11 @@ class Golf {
   // ── bots: try a few putts in a copy of the world each tick, remember the best ──
   #botThink(dt) {
     const b = this.turn.ball;
+    if (!this.plan) {
+      const it = ITEMS[this.turn.item]?.id;
+      if (it === 'boom' ? this.players.some((q) => q !== this.turn && q.ball && !q.done && Math.hypot(q.ball.x - b.x, q.ball.z - b.z) < 5) : it && Math.random() < 0.6) this.#use();
+      b.magnet = ITEMS[this.armed]?.id === 'magnet'; // so that the tries below know about it
+    }
     this.plan ??= { best: Infinity, angle: 0, power: 0.5, tries: 0 };
     const plan = this.plan;
     if (plan.tries < this.skill.tries) {
@@ -195,18 +261,23 @@ class Golf {
   }
 
   snapshot() {
+    const ev = this.events; // each event goes out exactly once, also those caused by an input between two updates
+    this.events = [];
     return {
       ph: this.phase, i: this.index, h: this.tour[this.index], n: this.tour.length, tl: Math.max(0, Math.ceil(this.timer)), t: round2(this.clock),
       turn: this.turn?.slot ?? -1, yaw: round2(this.yaw ?? 0), a: this.aim,
       b: this.players.filter((p) => p.ball && !p.left).map((p) => [p.slot, round2(p.ball.x), round2(p.ball.y), round2(p.ball.z), p.done ? 1 : 0]),
       st: Object.fromEntries(this.players.filter((p) => !p.left).map((p) => [p.slot, p.strokes])),
-      sc: this.#scores(), bots: this.players.filter((p) => p.bot).map((p) => p.slot), ev: this.events,
+      bx: this.boxes, it: Object.fromEntries(this.players.filter((p) => p.item >= 0 && !p.left).map((p) => [p.slot, p.item])), ar: this.armed ?? -1,
+      sc: this.#scores(), bots: this.players.filter((p) => p.bot).map((p) => p.slot), ev,
     };
   }
 
   /** TV mode: what this person's phone needs to know. The TV shows everything else. */
   padState(id) {
-    return { can: this.phase === 'aim' && this.turn?.id === id };
+    const mine = this.turn?.id === id;
+    const p = mine ? this.turn : this.players.find((q) => q.id === id);
+    return { can: this.phase === 'aim' && mine, roll: this.phase === 'roll' && mine && !p.done, it: this.s.items ? p?.item ?? -1 : null, ar: mine ? this.armed ?? -1 : -1 };
   }
 }
 

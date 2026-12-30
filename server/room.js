@@ -1,5 +1,6 @@
 import { defaultSettings, sanitizeSettings } from '../shared/settings.js';
 
+const MAX_ERRORS = 30; // this many failing ticks in a row (about a second) and the match is given up
 const DEFAULT_MAX_PLAYERS = 4; // used when a game's meta has no maxPlayers
 
 /**
@@ -25,14 +26,16 @@ export class Room {
   #status = 'lobby';
   #instance = null;
   #timer = null;
+  #errors = 0;
 
   /** @param {{solo?: boolean}} [options]  solo rooms hold one human, are hidden from the lobby list, and are never joinable */
-  constructor(id, name, game, onChange, { solo = false, onEnd = null } = {}) {
+  constructor(id, name, game, onChange, { solo = false, onEnd = null, onAbort = null } = {}) {
     this.id = id;
     this.name = name;
     this.game = game;
     this.onChange = onChange;
     this.onEnd = onEnd; // TV mode: the party wants to know the result
+    this.onAbort = onAbort; // the game broke: whoever made this room clears it away
     this.solo = solo;
     this.maxPlayers = game.meta.maxPlayers ?? DEFAULT_MAX_PLAYERS;
     this.dropIn = !!game.meta.dropIn && !solo;
@@ -68,7 +71,7 @@ export class Room {
   leave(client) {
     if (!this.#members.has(client.id)) return;
     const seat = this.#seatOf(client.id);
-    if (this.#status === 'playing' && seat >= 0) this.#instance?.onLeave(client.id);
+    if (this.#status === 'playing' && seat >= 0) this.#tellGameAboutLeave(client);
     if (seat >= 0) this.#vacate(seat);
     this.#members.delete(client.id);
     client.room = null;
@@ -111,7 +114,7 @@ export class Room {
     if (this.solo) throw new Error('A solo game needs you in a seat');
     const seat = this.#seatOf(client.id);
     const midMatch = this.#status === 'playing' && seat >= 0; // only possible in a drop-in game
-    if (midMatch) this.#instance?.onLeave(client.id); // the game hears about it exactly like a disconnect
+    if (midMatch) this.#tellGameAboutLeave(client); // the game hears about it exactly like a disconnect
     if (seat >= 0) this.#vacate(seat);
     this.broadcastState();
     if (midMatch) client.send({ t: 'gameStart', room: this.state() }); // remount the game view as a spectator
@@ -185,9 +188,16 @@ export class Room {
       const now = performance.now();
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      this.#instance?.update(dt);
-      if (this.#instance) this.#broadcast({ t: 'snapshot', data: this.#instance.snapshot() }, true);
-      if (this.#instance?.padState) this.#sendPadStates();
+      // An error that escapes from a timer would stop the whole server. It must never cost more than this one match.
+      try {
+        this.#instance?.update(dt);
+        if (this.#instance) this.#broadcast({ t: 'snapshot', data: this.#instance.snapshot() }, true);
+        if (this.#instance?.padState) this.#sendPadStates();
+        this.#errors = 0;
+      } catch (err) {
+        if (this.#errors++ === 0) console.error(`Error in game "${this.game.meta.id}":`, err);
+        if (this.#errors >= MAX_ERRORS) this.#abort();
+      }
     }, 1000 / tickRate);
   }
 
@@ -258,6 +268,28 @@ export class Room {
     }
   }
 
+  #tellGameAboutLeave(client) {
+    try {
+      this.#instance?.onLeave(client.id);
+    } catch (err) {
+      console.error(`onLeave failed in game "${this.game.meta.id}":`, err);
+    }
+  }
+
+  /** The game is broken: everybody goes back to the list of games. */
+  #abort() {
+    console.error(`Gave up a match of "${this.game.meta.id}"`);
+    this.#stop();
+    this.#status = 'lobby';
+    this.#broadcast({ t: 'error', message: `${this.game.meta.name} had a problem and was stopped. Sorry!` });
+    if (!this.onAbort) return;
+    try {
+      this.onAbort();
+    } catch (err) {
+      console.error('onAbort failed', err);
+    }
+  }
+
   /** Seated humans as the game receives them: [{ id, name, slot }]. */
   #seated() {
     return this.#seats.flatMap((s, slot) => {
@@ -313,6 +345,7 @@ export class Room {
   #stop() {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
+    this.#errors = 0;
     this.#instance = null;
   }
 
@@ -323,6 +356,6 @@ export class Room {
   #broadcast(msg, skipPads = false) {
     // Serialize once, send to everyone: this runs 60 times a second per room.
     const json = JSON.stringify(msg);
-    for (const m of this.#members.values()) if (!(skipPads && m.client.isPad)) m.client.sendRaw(json);
+    for (const m of this.#members.values()) if (!(skipPads && m.client.isPad)) m.client.sendRaw(json, skipPads);
   }
 }

@@ -1,0 +1,5 @@
+# https with an automatic certificate. Replace the name with your own domain.
+games.example.com {
+	encode gzip
+	reverse_proxy localhost:9001
+}

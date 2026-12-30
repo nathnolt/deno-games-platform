@@ -1,0 +1,26 @@
+# Keeps the games platform running: starts it at boot, and again within 2 seconds if it ever stops.
+# Install: see DEPLOY.md
+[Unit]
+Description=Games platform
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=games
+WorkingDirectory=/opt/games-platform
+Environment=PORT=9001
+Environment=DENO_DIR=/var/cache/games-platform
+CacheDirectory=games-platform
+ExecStart=/usr/local/bin/deno run --allow-net --allow-read=. --allow-env=PORT --allow-sys=networkInterfaces server/main.js
+Restart=always
+RestartSec=2
+# should memory ever run away: restart this program instead of letting the whole server get stuck
+MemoryMax=75%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

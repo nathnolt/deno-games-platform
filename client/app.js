@@ -2,6 +2,7 @@ import { Connection } from './net.js';
 import { el } from './dom.js';
 import { clientGames } from './games.js';
 import { settingsForm } from './settings-form.js';
+import { LEVELS, musicLevel, playMusic } from './music.js';
 
 /**
  * The platform shell: lobby -> room (game-agnostic) -> setup (generated from the game's schema)
@@ -28,6 +29,8 @@ class App {
       (m) => this.onMessage(m),
       (open) => (this.status.textContent = open ? '' : 'Connecting to server…'),
     );
+    this.music = Number(localStorage.getItem('music') ?? 1);
+    musicLevel(this.music);
     this.go('lobby');
   }
 
@@ -84,6 +87,7 @@ class App {
     this.roomListEl = this.backBtn = this.gameHost = this.seatBtn = null;
     const body = screen === 'lobby' ? this.buildLobby() : screen === 'room' ? this.buildRoom() : this.buildGame();
     this.root.replaceChildren(this.status, body);
+    playMusic(screen === 'game' ? this.room.gameId : null);
     if (screen === 'game') this.mountGame();
   }
 
@@ -282,7 +286,7 @@ class App {
         // fires on the element that entered/left fullscreen (also when the player presses Esc), and goes away with it
         onfullscreenchange: () => (fsBtn.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'),
       },
-      el('div', { class: 'topbar' }, el('span', {}, `${game.meta.name}: ${room.name}${watching ? ' (watching)' : ''}`), this.backBtn, this.seatBtn, fsBtn, el('button', { onclick: () => this.send({ t: 'leaveRoom' }) }, 'Leave')),
+      el('div', { class: 'topbar' }, el('span', {}, `${game.meta.name}: ${room.name}${watching ? ' (watching)' : ''}`), this.backBtn, this.seatBtn, this.musicButton(), fsBtn, el('button', { onclick: () => this.send({ t: 'leaveRoom' }) }, 'Leave')),
       this.gameHost,
     );
     this.updateSeatButton();
@@ -307,6 +311,18 @@ class App {
     if (seated) return this.send({ t: 'spectate' });
     const free = room.seats.findIndex((s) => s.mode === 'open' && !s.playerId);
     if (free >= 0) this.send({ t: 'takeSeat', seat: free });
+  }
+
+  musicButton() {
+    const label = () => `Music: ${LEVELS[this.music]}`;
+    const btn = el('button', { onclick: () => {
+      this.music = (this.music + 1) % LEVELS.length;
+      localStorage.setItem('music', String(this.music));
+      musicLevel(this.music);
+      btn.textContent = label();
+      btn.blur(); // or the space bar would press it again instead of jumping
+    } }, label());
+    return btn;
   }
 
   toggleFullscreen() {

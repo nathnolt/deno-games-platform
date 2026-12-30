@@ -45,6 +45,8 @@ export class Party {
   #matches = 0;
   #selected;
   #bots = true;
+  #music = 2; // 0 off, 1 soft, 2 normal, 3 loud
+  #open = false; // menu: is the page of the selected game open (settings and Play), or the list of all games?
   #lastGame = null; // { gameId, placing: [{id, name, color, place, points}] }
   #timer;
 
@@ -133,6 +135,11 @@ export class Party {
       case 'select':
         if (!boss || this.#room || !this.games.has(msg.gameId)) return;
         this.#selected = msg.gameId;
+        if (msg.open) this.#open = true;
+        break;
+      case 'open':
+        if (!boss || this.#room) return;
+        this.#open = !!msg.on;
         break;
       case 'settings':
         if (!boss || this.#room) return;
@@ -141,6 +148,10 @@ export class Party {
       case 'bots':
         if (!boss || this.#room) return;
         this.#bots = !!msg.on;
+        break;
+      case 'music':
+        if (!boss || ![0, 1, 2, 3].includes(msg.v)) return;
+        this.#music = msg.v;
         break;
       case 'start':
         if (!boss || this.#room) return;
@@ -156,6 +167,7 @@ export class Party {
         if (!boss) return;
         this.#closeRoom();
         this.#lastGame = null;
+        this.#open = false;
         break;
       case 'leader':
         if (!boss || !this.#phones.get(msg.id)?.socket) return;
@@ -186,7 +198,10 @@ export class Party {
     const playing = this.#seatOrder().slice(0, seats);
     if (!playing.length) throw new Error('Join with a phone first');
 
-    const room = new Room(this.code, `Party ${this.code}`, game, () => {}, { onEnd: (result) => this.#onEnd(game, result) });
+    const room = new Room(this.code, `Party ${this.code}`, game, () => {}, {
+      onEnd: (result) => this.#onEnd(game, result),
+      onAbort: () => { this.#closeRoom(); this.#broadcast(); },
+    });
     try {
       room.join(this.#tv); // the TV hosts the room...
       room.spectate(this.#tv); // ...but never plays
@@ -283,7 +298,7 @@ export class Party {
       goneAt: Date.now(),
       points: 0,
       vote: null,
-      sendRaw: (json) => m.socket?.sendRaw(json),
+      sendRaw: (json, canSkip) => m.socket?.sendRaw(json, canSkip),
       send: (msg) => m.socket?.send(msg),
     };
     return m;
@@ -377,8 +392,10 @@ export class Party {
       tvOnline: !!this.#tv.socket,
       leaderId: this.#leaderId,
       selected: this.#selected,
+      open: this.#open,
       settings: this.#settingsFor(meta),
       bots: this.#bots,
+      music: this.#music,
       canBots: this.#hasBots(meta),
       players: [...this.#phones.values()].map((p) => ({
         id: p.id, name: p.name, color: p.color, online: !!p.socket, pc: !p.isPad, points: p.points, vote: p.vote,

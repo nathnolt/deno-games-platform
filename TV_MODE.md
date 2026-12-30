@@ -1,14 +1,23 @@
 # TV mode
 
-One shared screen, any number of phones. Phones are controllers only: after joining, nobody has to look at one.
+One shared screen, any number of phones. A phone is the menu and the controller: tap a game, tap Play, then look at the TV.
 
 ## Try it
 
 1. `deno task start`, then open `http://localhost:9001/tv` on the computer that is connected to the TV.
 2. Scan the QR code with a phone on the same Wi-Fi. (On `localhost` the page shows this computer's network address by itself.
    If phones cannot open it, allow port 9001 in the computer's firewall.)
-3. The first phone has the **remote**: swipe = move, tap = choose, hold = back. Everybody else's swipe is a vote.
-   A keyboard or TV remote works too: arrows, Enter, Escape, `f` for full screen.
+3. The first phone is the **host**: tap a game, change its settings, tap Play. The TV follows along. For everybody else a tap is a vote.
+4. **Back** is always at the top left of the phone, and the phone's own back button or gesture does the same:
+   settings -> list of games; in a game it asks whether to stop it; on the list it asks whether to leave.
+5. The TV can also be used with a keyboard or TV remote: arrows, Enter, Escape, `f` for full screen, `m` for the music (loud, normal, soft, off).
+
+## On the phone
+
+- **Turn the controls**: the button next to the menu turns them sideways or upright during a game, also when the phone's own rotation is locked.
+  The menu (top right) has the same as a setting: automatic, upright, sideways, sideways the other way round.
+- **Main button** for the right or the left hand is in that menu too. Both are remembered per phone.
+- The host also finds the **music** volume there.
 
 ## One idea, three kinds of participant
 
@@ -25,7 +34,7 @@ and holds the code, the people, the leader, votes, settings, and party points (3
 
 - **Dropped connections**: a phone keeps its seat for 60 s and a TV its party for 3 minutes; reloading the page continues where it was.
 - **More people than seats** is fine (up to 16 phones): whoever sat out plays first in the next match.
-- **Leader gone** for 8 s: the next phone gets the remote.
+- **Leader gone** for 8 s: the next phone becomes the host.
 
 ## Giving a game phone controls
 
@@ -37,20 +46,20 @@ Optional in there: `botSeats` (fill up to this many seats with bots) and `settin
 **2.** `games/<id>/pad.js`, built from `client/pad-kit.js`. Send the same inputs your `onInput` already understands:
 
 ```js
-import { button, group, stick } from '../../client/pad-kit.js';
+import { dpad, key, layout } from '../../client/pad-kit.js';
 
 export function mount({ root, send, say, slot }) {
-  const off = group(
-    stick(root, { part: 'left', change: (x, y) => send({ move: [x, y] }) }), // starts wherever the thumb lands
-    button(root, { part: 'right', press: () => send({ jump: 1 }) }),          // the whole right half
-  );
-  say('Left: move. Right: jump', true); // true = bright = "I am listening"
+  const move = dpad({ change: (x, y) => send({ move: [x, y] }) });
+  const jump = key('Jump', { press: () => send({ jump: 1 }) });
+  const off = layout(root, 'two', [move.root, jump.root], [move.off, jump.off]);
+  say('Move and jump', true); // the line at the top; true = bright = "I am listening"
   return { onPad(state) { /* whatever padState() returned */ }, dispose: off };
 }
 ```
 
-Kit: `stick`, `button`, `sling` (pull back and let go), `touchpad`, `remote`. All of them start anywhere in their half of the screen.
-Avoid small buttons: nobody can find them without looking.
+Kit, all drawn on the phone: `dpad`, `key` (tap or hold), `pullPad` (pull back and let go), `shotPad` (pull back, or arrows plus a
+hold-for-power button). Every control listens in an area much larger than its drawing, so people can keep looking at the TV.
+For touch in an ordinary game window there are the same things without drawings: `stick`, `button`, `sling`, `touchpad`.
 
 **3.** Add the game to the lists at the top of `client/tv.js` (`LOAD`) and `client/play.js` (`PADS`), and put a 4:3 picture in `games/<id>/cover.webp`.
 
@@ -64,12 +73,18 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 | Game | Players | One line |
 |---|---|---|
 | **Last Monkey Standing** (`minigames`) | 1-8, all at once | 8 mini-games: rope, crumbling floor, belly bump, spinning log, coconut rain, hot pineapple, colour panic, sleepy gorilla |
-| **Monkey Mortars** (`mortars`) | 2-8, turns | artillery on a generated, destructible island; 3 weapons, wind, rising water |
-| **Monkey Golf** (`golf`) | 1-8, turns | 9 holes in 3D with ramps, jumps, windmills, ice |
+| **Monkey Mortars** (`mortars`) | 2-8, turns | artillery in 6 generated, destructible worlds (jungle, canyon, ice, volcano, moon, cave) with their own gravity, grip and wind; 12 weapons and tools, crates, rising water |
+| **Slot Racers** (`racing`) | 1-8, all at once | digital slot cars: gas and lane changes on 5 tracks with 4 lanes; too fast in a corner and you fly off; optional fuel with pit stops |
+| **Monkey Golf** (`golf`) | 1-8, turns | 27 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them; geysers, trampolines, wormholes, wind; 6 power-ups |
 | **Monkey Bowling** (`bowling`) | 1-8, turns | curve the ball after the throw; a strike leaves a peel for the leader |
 | **Monkey Billiards** (`billiards`) | 1-8, turns | nine-ball, or a points race |
 
-- New golf hole: add an entry to `HOLES` in `games/golf/course.js`. Walls appear by themselves. `tests/monkeys.test.js` checks that it can be finished.
+- New golf hole: add an entry to a world's list (`ISLANDS`, `FROST`, `VOLCANO`, `MOON`) in `games/golf/course.js` and its number to `TOURS`. Walls appear by themselves. `tests/monkeys.test.js` checks that it can be finished.
+- New weapon: a line in `WEAPONS` (`games/mortars/shared.js`), what it does in `server.js`, a picture in `art.js`; the phone's weapon page follows by itself.
+- New Mortars world: a line in `WORLDS`, its shape in `makeWorld`, its colours in `THEMES` in `client.js`.
+- New race track: a list of corner points in `games/racing/track.js`; crossings, start and pit appear by themselves.
+- Other music: `TRACK` in `client/music.js` says which game plays what.
+- Things that happened go to the screens once, with the next `snapshot()` (`ev`). Take the list and empty it there, not in `update()`: otherwise what an input caused in between gets lost.
 - New mini-game: a line in `games/minigames/shared.js`, rules in `arenas.js`, looks in `props.js`.
 
 ## Good to know
@@ -78,4 +93,4 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 - iPhones have no vibration in the browser, so the "your turn" buzz is Android only. The phone also turns bright, and the TV says it.
 - TVs: the page needs a browser from about 2021 (import maps). Older sets get a message; use a laptop with HDMI, or an Android TV / Fire TV stick.
 - Weak devices draw fewer pixels automatically (`client/stage3d.js`).
-- Third-party: `client/vendor/qrcode.js` (MIT, Kazuhiko Arase), Grandstander font in `client/fonts` (OFL).
+- Third-party: `client/vendor/qrcode.js` (MIT, Kazuhiko Arase), Grandstander font in `client/fonts` (OFL), instruments of the soundtrack from the FluidR3 GM soundfont (MIT, Frank Wen). The music itself is original.

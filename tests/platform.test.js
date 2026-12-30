@@ -180,4 +180,53 @@ const connect = (name) => {
   ok(a.of('error').at(-1)?.message === 'Unknown game', 'unknown game gives an error');
   a.close();
 }
+// a broken game costs only its own match: the server and everybody else go on
+{
+  const { create } = games.get('golf');
+  const log = console.error;
+  console.error = () => {};
+  const breaking = (what) => (ctx) => { const g = create(ctx); g[what] = () => { throw new Error('broken on purpose'); }; return g; };
+  const ann = connect('Ann');
+  const bob = connect('Bob');
+  bob.say({ t: 'createRoom', gameId: 'golf', name: 'fine' });
+  bob.say({ t: 'start' });
+  games.get('golf').create = breaking('snapshot');
+  ann.say({ t: 'createRoom', gameId: 'golf', name: 'broken' });
+  ann.say({ t: 'start' });
+  const tv = connect('TV');
+  tv.say({ t: 'openParty' });
+  const phone = connect('Phone');
+  phone.say({ t: 'joinParty', code: tv.of('partyJoined')[0].code, name: 'Pim' });
+  phone.say({ t: 'party', a: 'start', gameId: 'golf' });
+  ok(tv.of('party').at(-1).party.phase === 'playing', 'a party starts a match that is going to break');
+  await sleep(1600);
+  ok(ann.of('error').some((m) => /had a problem/.test(m.message)) && ann.of('room').at(-1).room === null, 'broken match: its player is told, and back in the lobby');
+  ok(tv.of('party').at(-1).party.phase === 'menu' && phone.of('error').length === 1, 'broken match in a party: back to the list of games');
+  const n = bob.of('snapshot').length;
+  await sleep(200);
+  ok(bob.of('snapshot').length > n, 'the other match goes on');
+  games.get('golf').create = breaking('onLeave');
+  phone.say({ t: 'party', a: 'start', gameId: 'golf' });
+  phone.say({ t: 'party', a: 'leave' });
+  ok(tv.of('party').at(-1).party.players.length === 0, 'an error while somebody leaves does no harm');
+  games.get('golf').create = create;
+  console.error = log;
+  // a connection that does not keep up misses pictures, nothing else
+  bob.bufferedAmount = 1e6;
+  await sleep(50);
+  const m = bob.of('snapshot').length;
+  const r = bob.of('room').length;
+  await sleep(200);
+  ok(bob.of('snapshot').length === m, 'a slow connection gets no more pictures until it caught up');
+  bob.say({ t: 'hello', name: 'Bobby' });
+  ok(bob.of('room').length === r + 1, 'but still everything else');
+  bob.bufferedAmount = 0;
+  await sleep(100);
+  ok(bob.of('snapshot').length > m, 'and then the pictures come back');
+  const before = bob.of('room').length;
+  for (let i = 0; i < 2000; i++) bob.say({ t: 'hello', name: `B${i}` });
+  ok(bob.of('room').length - before < 400, 'a flood of messages is cut off');
+  tv.say({ t: 'party', a: 'leave' }); // ends the party
+  for (const s of [ann, bob, tv, phone]) s.close();
+}
 console.log('platform tests passed');

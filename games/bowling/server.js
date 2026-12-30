@@ -99,7 +99,6 @@ class Bowling {
 
   update(dt) {
     try {
-      this.events = [];
       if (this.finished) return;
       if (this.phase !== 'play') {
         this.timer -= dt;
@@ -173,6 +172,8 @@ class Bowling {
   }
 
   snapshot() {
+    const ev = this.events; // each event goes out exactly once, also those caused by an input between two updates
+    this.events = [];
     const l = this.lanes.get(this.turn);
     return {
       ph: this.phase, turn: this.turn, st: l.state, tl: Math.max(0, Math.ceil(l.timer)), a: l.aim,
@@ -181,7 +182,7 @@ class Bowling {
       p: l.pins.filter((p) => p.fall && !p.gone).map((p) => [p.i, round2(p.x), round2(p.z), round2(p.fall), round2(p.dir)]), // fallen or falling
       k: l.peel ? [l.peel.x, l.peel.z] : null,
       r: Object.fromEntries([...this.lanes.values()].filter((q) => !q.left).map((q) => [q.slot, q.rolls])),
-      bots: [...this.lanes.values()].filter((q) => q.bot).map((q) => q.slot), ev: this.events,
+      bots: [...this.lanes.values()].filter((q) => q.bot).map((q) => q.slot), ev,
     };
   }
 

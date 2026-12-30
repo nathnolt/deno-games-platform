@@ -3,14 +3,60 @@ import { Hud } from '../../client/hud.js';
 import { play } from '../../client/sfx.js';
 import { SnapshotBuffer, lerp } from '../../shared/interp.js';
 import { SMALL, SPHERE, Stage, THREE, checker, islet, mat, monkeyBall, part, rock } from '../../client/stage3d.js';
-import { COLORS, meta } from './shared.js';
-import { CUP_R, HOLES, R, WALL_H, floorAt, sliderPos, spinnerAngle, wallsOf } from './course.js';
+import { COLORS, ITEMS, meta } from './shared.js';
+import { itemPicture } from './art.js';
+import { CUP_R, HOLES, R, WALL_H, floorAt, jetOn, sliderPos, spinnerAngle, wallsOf, worldOf } from './course.js';
 import { controls } from './pad.js';
 
 const SEA = -5.2;
 const TERMS = { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey' };
 const q = new THREE.Quaternion();
 const axis = new THREE.Vector3();
+
+const LOOK = {
+  islands: { sky: '#8fd6e8', sea: '#2fb3c4', grass: ['#7fd957', '#6fcb4c'], earth: '#b9824f', stone: '#94653d', rail: '#f2cf6b', knot: '#c99a3c', wood: '#d9a066', dark: '#8a4b2b' },
+  frost: { sky: '#bfe0f5', sea: '#4f93c4', ground: '#8fb4d9', air: '#ffffff', grass: ['#ffffff', '#e4f1fb'], earth: '#8fb3d6', stone: '#6f97c0', rail: '#e2524a', knot: '#ffffff', wood: '#9ad4f0', dark: '#4f8fc0' },
+  volcano: { sky: '#5b2233', sea: '#ff5a1a', glow: '#c92f00', air: '#ffd9c0', ground: '#ff5a1a', bright: 1.5, sun: '#ffc48a', strong: 1.9, grass: ['#8d7284', '#7e6476'], earth: '#4a3843', stone: '#35272f', rail: '#d8a24a', knot: '#5a3a2a', wood: '#6b5560', dark: '#ff7a2e' },
+  moon: { sky: '#0d1030', sea: null, air: '#dfe4ff', ground: '#6a5cff', bright: 1.55, sun: '#ffffff', strong: 2.4, stars: true, grass: ['#c9cbdc', '#b9bbd0'], earth: '#8a8ca6', stone: '#6d6f8c', rail: '#7fe0ff', knot: '#ffffff', wood: '#e8eaf5', dark: '#6a5cff' },
+};
+const glowing = (color, k = 0.8) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: k });
+const see = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+
+/** What stands around the course, far enough away not to be in the way. */
+function scenery(world, x, z, r) {
+  if (world === 'islands') return islet(x, z, r, SEA);
+  const g = new THREE.Group();
+  if (world === 'frost') {
+    g.add(part(new THREE.ConeGeometry(1, 1.5, 6), mat('#eef8ff', { flatShading: true }), 0, r * 0.4, 0, r * 0.9, r * 0.8, r * 0.75), part(new THREE.ConeGeometry(1, 1.2, 5), mat('#c7e2f5', { flatShading: true }), r * 0.75, r * 0.2, r * 0.2, r * 0.5, r * 0.6, r * 0.5));
+    for (let i = 0; i < 3; i++) {
+      const [a, b] = [-r * 0.5 + i * r * 0.3, r * 0.55 + (i % 2) * 0.8];
+      for (let k = 0; k < 3; k++) g.add(part(new THREE.ConeGeometry(1, 1.2, 7), mat(k === 2 ? '#ffffff' : '#3f8a72', { flatShading: true }), a, 0.8 + k * 0.75, b, 1 - k * 0.25));
+    }
+  } else if (world === 'volcano') {
+    g.add(part(new THREE.CylinderGeometry(0.28, 1, 1.7, 8), mat('#3b2a33', { flatShading: true }), 0, r * 0.7, 0, r), part(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 8), glowing('#ff7a1f', 1), 0, r * 1.53, 0, r));
+    for (let i = 0; i < 3; i++) { const s = part(new THREE.CylinderGeometry(0.05, 0.1, 1.3, 4), glowing('#ff6a1f', 0.9), Math.cos(i * 2.1 + 0.8) * r * 0.62, r * 0.85, Math.sin(i * 2.1 + 0.8) * r * 0.62, r * 0.7); s.rotation.set(-Math.sin(i * 2.1 + 0.8) * 0.4, 0, Math.cos(i * 2.1 + 0.8) * 0.4); g.add(s); }
+  } else for (let i = 0; i < 3; i++) { const s = rock(r * (0.55 - i * 0.14)); s.material = mat('#8a8ca6', { flatShading: true }); s.position.set(i * r * 0.8, 2 + ((r * 7 + i * 3) % 7), i * 2 - 2); g.add(s); }
+  g.position.set(x, SEA, z);
+  return g;
+}
+
+/** A bouncy thing to roll against: a mushroom, a snowman, a hot stone or a beacon. */
+function post(world, r) {
+  const m = new THREE.Group();
+  if (world === 'frost') {
+    m.add(part(SPHERE, mat('#ffffff'), 0, r * 0.8, 0, r), part(SPHERE, mat('#ffffff'), 0, r * 2, 0, r * 0.68), part(new THREE.ConeGeometry(0.12, 0.5, 6).rotateX(Math.PI / 2), mat('#ff8f2e'), 0, r * 2, r * 0.85, 1));
+    for (const k of [-1, 1]) m.add(part(SMALL, mat('#1c2a33'), k * r * 0.25, r * 2.22, r * 0.58, 0.08));
+    m.add(part(new THREE.CylinderGeometry(1, 1, 0.1, 12), mat('#22333d'), 0, r * 2.55, 0, r * 0.72, 1, r * 0.72), part(new THREE.CylinderGeometry(1, 1, 0.55, 12), mat('#22333d'), 0, r * 2.55 + 0.28, 0, r * 0.45, 1, r * 0.45));
+  } else if (world === 'volcano') {
+    m.add(part(new THREE.CylinderGeometry(r * 0.75, r, 1.3, 7), mat('#3b2a33', { flatShading: true }), 0, 0.65, 0, 1), part(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.12, 7), glowing('#ff8a2a', 1), 0, 1.32, 0, 1));
+  } else if (world === 'moon') {
+    m.add(part(new THREE.CylinderGeometry(r * 0.8, r, 0.7, 12), mat('#f2f4ff'), 0, 0.35, 0, 1), part(new THREE.SphereGeometry(1, 16, 8, 0, 6.3, 0, 1.6), glowing('#6a5cff', 0.7), 0, 0.7, 0, r * 0.8), part(new THREE.CylinderGeometry(0.05, 0.05, 1, 5), mat('#ffffff'), 0, 1.7, 0, 1), part(SMALL, glowing('#ff5d73', 1), 0, 2.25, 0, 0.17));
+  } else {
+    m.add(part(new THREE.CylinderGeometry(r * 0.62, r * 0.8, 1, 10), mat('#fff2dc'), 0, 0.5, 0, 1), part(new THREE.SphereGeometry(1, 16, 8, 0, 6.3, 0, 1.6), mat('#ff5d73'), 0, 0.8, 0, r * 1.25, 0.75, r * 1.25));
+    for (let i = 0; i < 5; i++) m.add(part(SMALL, mat('#ffffff'), Math.cos(i * 1.26) * r * 0.85, 1.28, Math.sin(i * 1.26) * r * 0.85, 0.15, 0.08, 0.15));
+  }
+  return m;
+}
 
 /** A sheet that follows the floor (slopes and hills) over a rectangle. */
 function sheet(hole, x, z, w, d, material, lift, y = null) {
@@ -34,9 +80,12 @@ function sheet(hole, x, z, w, d, material, lift, y = null) {
 
 function buildHole(hole) {
   const g = new THREE.Group();
-  const grass = new THREE.MeshLambertMaterial({ map: checker('#7fd957', '#6fcb4c', 1.5) });
-  const earth = mat('#b9824f', { flatShading: true });
-  const stone = mat('#94653d', { flatShading: true });
+  const { world } = hole;
+  const C = LOOK[world];
+  const grass = new THREE.MeshLambertMaterial({ map: checker(...C.grass, 1.5) });
+  const earth = mat(C.earth, { flatShading: true });
+  const stone = mat(C.stone, { flatShading: true });
+  const open = new THREE.MeshBasicMaterial({ visible: false });
   for (const p of hole.pieces) {
     g.add(sheet(hole, p.x, p.z, p.w, p.d, grass, 0));
     // the earth underneath, and rock hanging down into the air
@@ -48,7 +97,7 @@ function buildHole(hole) {
       return p.y + (p.y2 - p.y) * k;
     };
     for (let i = 0; i < v.count; i++) v.setY(i, v.getY(i) + at(v.getX(i), v.getZ(i)));
-    const b = new THREE.Mesh(box, earth);
+    const b = new THREE.Mesh(box, [earth, earth, open, earth, earth, earth]); // no lid: a hollow goes deeper than that
     b.castShadow = b.receiveShadow = true;
     g.add(b);
     const n = Math.max(1, Math.round(p.w / 5));
@@ -62,8 +111,20 @@ function buildHole(hole) {
     }
   }
   const sand = mat('#f7e2a2');
-  const ice = mat('#c8f3ff', { emissive: '#2a5f74', emissiveIntensity: 0.25 });
+  const ice = world === 'frost' ? mat('#7fd0f2', { emissive: '#1f6f94', emissiveIntensity: 0.3 }) : mat('#c8f3ff', { emissive: '#2a5f74', emissiveIntensity: 0.25 });
+  const lava = mat('#ff6a1a', { emissive: '#ff3c00', emissiveIntensity: 0.75 });
+  g.userData.lava = lava;
+  g.userData.wind = [];
   for (const z of hole.zones ?? []) {
+    if (z.type === 'wind') {
+      for (let i = 0; i < 16; i++) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(z.ax ? 1.8 : 0.07, 0.05, z.ax ? 0.07 : 1.8), see('#8fc3e6', 0.75));
+        g.add(s);
+        g.userData.wind.push({ s, z, x: z.x + ((i * 0.618) % 1) * z.w, d: z.z + ((i * 0.377) % 1) * z.d, y: 0.5 + (i % 4) * 0.5, v: 7 + (i % 5) * 1.6 });
+      }
+      continue;
+    }
+    if (z.type === 'lava') { g.add(sheet(hole, z.x, z.z, z.w, z.d, mat('#2b1c22'), 0.02), sheet(hole, z.x + 0.22, z.z + 0.22, z.w - 0.44, z.d - 0.44, lava, 0.035)); continue; }
     if (z.type !== 'boost') { g.add(sheet(hole, z.x, z.z, z.w, z.d, z.type === 'sand' ? sand : ice, 0.02)); continue; }
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -84,9 +145,9 @@ function buildHole(hole) {
     m.userData.boost = [t, z.ax ?? 0, z.az ?? 0];
     g.add(m);
   }
-  // bamboo rails
-  const bamboo = mat('#f2cf6b');
-  const knot = mat('#c99a3c');
+  // rails
+  const bamboo = mat(C.rail);
+  const knot = mat(C.knot);
   const rail = new THREE.CylinderGeometry(0.15, 0.15, 1, 7);
   const up = new THREE.Vector3(0, 1, 0);
   for (const w of wallsOf(hole)) {
@@ -106,11 +167,29 @@ function buildHole(hole) {
       g.add(part(rail, knot, lerp(w.x1, w.x2, k), lerp(w.y1, w.y2, k) + 0.38, lerp(w.z1, w.z2, k), 1.35, 0.95, 1.35));
     }
   }
-  // mushrooms
-  g.userData.posts = (hole.posts ?? []).map((p) => {
+  // trampolines and geysers, wormholes, boxes
+  g.userData.jets = (hole.jets ?? []).map((j) => {
     const m = new THREE.Group();
-    m.add(part(new THREE.CylinderGeometry(p.r * 0.62, p.r * 0.8, 1, 10), mat('#fff2dc'), 0, 0.5, 0, 1), part(new THREE.SphereGeometry(1, 16, 8, 0, 6.3, 0, 1.6), mat('#ff5d73'), 0, 0.8, 0, p.r * 1.25, 0.75, p.r * 1.25));
-    for (let i = 0; i < 5; i++) m.add(part(SMALL, mat('#ffffff'), Math.cos(i * 1.26) * p.r * 0.85, 1.28, Math.sin(i * 1.26) * p.r * 0.85, 0.15, 0.08, 0.15));
+    m.position.set(j.x, floorAt(hole, j.x, j.z) ?? 0, j.z);
+    m.add(part(new THREE.CylinderGeometry(1, 1, 0.12, 28), mat(j.period ? '#4a2a22' : '#3a2f86'), 0, 0.03, 0, j.r, 1, j.r));
+    m.add(part(new THREE.TorusGeometry(1, 0.1, 8, 28).rotateX(Math.PI / 2), mat(j.period ? '#d8a24a' : '#ffd23f'), 0, 0.1, 0, j.r, 1, j.r));
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(j.r * 0.75, j.r * 0.55, 1, 14, 1, true).translate(0, 0.5, 0), see(j.period ? '#ffd9b8' : '#9fe8ff', j.period ? 0.6 : 0.22));
+    jet.position.y = 0.1;
+    m.add(jet);
+    g.add(m);
+    return { j, jet };
+  });
+  g.userData.rings = (hole.portals ?? []).flatMap((p) => [[p.a, '#b06bff', '#2a1050'], [p.b, '#25d0d6', '#0c3a4a']].map(([[x, z], color, dark]) => {
+    const m = new THREE.Group();
+    m.position.set(x, (floorAt(hole, x, z) ?? 0) + 0.05, z);
+    m.add(part(new THREE.CylinderGeometry(0.95, 0.95, 0.03, 24), new THREE.MeshBasicMaterial({ color: dark }), 0, 0, 0, 1));
+    for (let i = 0; i < 3; i++) { const t = part(new THREE.TorusGeometry(1.05 - i * 0.3, 0.07, 6, 24, 4.6).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color }), 0, 0.05, 0, 1); t.castShadow = false; m.add(t); }
+    g.add(m);
+    return m;
+  }));
+  // things to bounce against
+  g.userData.posts = (hole.posts ?? []).map((p) => {
+    const m = post(world, p.r);
     m.position.set(p.x, floorAt(hole, p.x, p.z) ?? 0, p.z);
     g.add(m);
     return { m, x: p.x, z: p.z, hit: 0 };
@@ -127,8 +206,8 @@ function buildHole(hole) {
   });
   g.userData.sliders = (hole.sliders ?? []).map((s) => {
     const m = new THREE.Group();
-    m.add(part(new THREE.BoxGeometry(s.w, 1.1, s.d), mat('#d9a066'), 0, 0.57, 0, 1));
-    for (const k of [-1, 1]) m.add(part(new THREE.BoxGeometry(s.w + 0.1, 1.2, 0.3), mat('#8a4b2b'), 0, 0.6, k * (s.d / 2 - 0.2), 1));
+    m.add(part(new THREE.BoxGeometry(s.w, 1.1, s.d), mat(C.wood), 0, 0.57, 0, 1));
+    for (const k of [-1, 1]) m.add(part(new THREE.BoxGeometry(s.w + 0.1, 1.2, 0.3), mat(C.dark), 0, 0.6, k * (s.d / 2 - 0.2), 1));
     m.position.y = floorAt(hole, s.x, s.z) ?? 0;
     g.add(m);
     return { m, s };
@@ -158,9 +237,16 @@ function buildHole(hole) {
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + 0.3;
     const far = 17 + ((i * 37) % 11) * 1.8;
-    g.add(islet((box.x0 + box.x1) / 2 + Math.cos(a) * (far + (box.x1 - box.x0) / 2), (box.z0 + box.z1) / 2 + Math.sin(a) * (far + 6), 3 + (i % 3) * 1.6, SEA));
+    g.add(scenery(world, (box.x0 + box.x1) / 2 + Math.cos(a) * (far + (box.x1 - box.x0) / 2), (box.z0 + box.z1) / 2 + Math.sin(a) * (far + 6), 3 + (i % 3) * 1.6));
   }
-  for (let i = 0; i < 6; i++) { const r = rock(0.8 + (i % 3) * 0.6); r.position.set(box.x0 + i * 6, SEA, box.z1 + 5 + (i % 2) * 4); g.add(r); }
+  if (world === 'moon') { // home, far away
+    const m = new THREE.Group();
+    m.add(part(SPHERE, new THREE.MeshBasicMaterial({ color: '#4aa8ff', fog: false }), 0, 0, 0, 13), part(SPHERE, new THREE.MeshBasicMaterial({ color: '#7fd98a', fog: false }), -3, 4, 6.2, 7), part(SPHERE, new THREE.MeshBasicMaterial({ color: '#7fd98a', fog: false }), 6, -4, 7.5, 5));
+    m.traverse((o) => { o.castShadow = false; });
+    m.position.set(box.x1 + 45, 30, box.z0 - 70);
+    g.add(m);
+  }
+  for (let i = 0; i < (world === 'moon' ? 0 : 6); i++) { const r = rock(0.8 + (i % 3) * 0.6); if (world !== 'islands') r.material = mat(world === 'frost' ? '#d6eaf8' : '#3b2a33', { flatShading: true }); r.position.set(box.x0 + i * 6, SEA, box.z1 + 5 + (i % 2) * 4); g.add(r); }
   return g;
 }
 
@@ -170,6 +256,9 @@ class GolfView {
     this.buffer = new SnapshotBuffer(75);
     this.hud = new Hud(ctx, COLORS);
     this.stage = new Stage(this.hud.root, (dt, t) => this.#frame(dt, t), { sea: SEA });
+    this.boxes = [];
+    this.item = el('div', { class: 'mk-chip gf-item hidden' });
+    this.hud.ui.append(el('style', { textContent: '.gf-item{position:absolute;left:1em;bottom:1em;display:flex;align-items:center;gap:.6em;font-weight:700}.gf-item canvas{width:2.6em;height:2.6em}.gf-item small{display:block;font-weight:500;opacity:.85}.gf-item.on{background:#ffd23f;color:#14201f}' }), this.item);
     this.balls = new Map(); // slot -> { g, x, y, z, up }
     this.par = [];
     // the aiming arrow: a row of dots on the grass
@@ -178,6 +267,31 @@ class GolfView {
     this.halo.visible = false;
     this.stage.scene.add(this.halo);
     if (ctx.me.slot >= 0) this.off = controls(this.hud.root, ctx.sendInput, () => this.s?.ph === 'aim' && this.s.turn === ctx.me.slot);
+    this.key = (e) => { if (ctx.me.slot >= 0 && (e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { ctx.sendInput({ use: 1 }); e.preventDefault(); } };
+    addEventListener('keydown', this.key);
+  }
+
+  /** The power-up of whoever is up, at the bottom left; and the boxes on the course. */
+  #items(s) {
+    const i = s.ar >= 0 ? s.ar : s.it?.[s.turn] ?? -1;
+    const on = i >= 0 && (s.ph === 'aim' || s.ph === 'roll');
+    const key = on ? `${i}/${s.ar}` : '';
+    if (key !== this.itemKey) {
+      this.itemKey = key;
+      this.item.classList.toggle('hidden', !on);
+      this.item.classList.toggle('on', s.ar >= 0);
+      if (on) this.item.replaceChildren(itemPicture(ITEMS[i].id), el('div', {}, ITEMS[i].name, el('small', {}, s.ar >= 0 ? 'on for this putt' : ITEMS[i].tip + (s.turn === this.ctx.me.slot ? ' (E or space)' : ''))));
+    }
+    if (JSON.stringify(s.bx) === this.boxKey) return;
+    this.boxKey = JSON.stringify(s.bx);
+    for (const b of this.boxes) this.stage.drop(b);
+    this.boxes = (s.bx ?? []).map(([x, z]) => {
+      const m = new THREE.Group();
+      m.add(part(new THREE.BoxGeometry(1, 1, 1), mat('#ffd23f', { emissive: '#a86c00', emissiveIntensity: 0.3 }), 0, 0, 0, 0.95), part(new THREE.BoxGeometry(1, 1, 1), mat('#ff5d73'), 0, 0, 0, 0.98, 0.26, 0.98), part(new THREE.BoxGeometry(1, 1, 1), mat('#ff5d73'), 0, 0, 0, 0.26, 0.98, 0.98));
+      m.position.set(x, (floorAt(this.hole, x, z) ?? 0) + 0.85, z);
+      this.stage.scene.add(m);
+      return m;
+    });
   }
 
   onRoom(room) { this.hud.setNames(room); }
@@ -188,10 +302,11 @@ class GolfView {
     this.buffer.push(s);
     for (const e of s.ev) setTimeout(() => !this.gone && this.#event(e, s), 75);
     const { hud } = this;
-    hud.setTitle(this.hole.name, `Hole ${s.i + 1} of ${s.n}, par ${this.hole.par}`);
+    hud.setTitle(this.hole.name, `${worldOf(this.hole).name}, hole ${s.i + 1} of ${s.n}, par ${this.hole.par}`);
     const total = (slot) => (s.sc[slot] ?? []).reduce((a, b) => a + b, 0);
     const done = new Set(s.b.filter((b) => b[4]).map((b) => b[0]));
     hud.setPlayers(Object.keys(s.st).map(Number).map((slot) => ({ slot, on: s.turn === slot && s.ph !== 'result', off: done.has(slot), value: s.st[slot] || '', extra: s.i ? `total ${total(slot)}` : '' })));
+    this.#items(s);
     const aiming = s.ph === 'aim';
     hud.setTurn(aiming ? s.turn : -1, { hint: 'pull back and let go', power: s.a ? s.a[1] : null, clock: s.tl });
     if (s.ph === 'result' && !this.carded) { this.carded = true; this.#card(s); }
@@ -202,6 +317,8 @@ class GolfView {
     this.carded = false;
     this.hud.hideCard();
     if (this.course) this.stage.drop(this.course);
+    this.stage.theme(LOOK[this.hole.world]);
+    this.boxKey = null;
     this.course = buildHole(this.hole);
     this.stage.scene.add(this.course);
     for (const b of this.balls.values()) this.stage.drop(b.g);
@@ -211,10 +328,10 @@ class GolfView {
     this.stage.aimSun((box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2);
     this.introAt = performance.now();
     this.holesPlayed = (this.holesPlayed ?? []).concat(s.h).filter((h, i, a) => a.indexOf(h) === i);
-    this.hud.banner(this.hole.name, `Par ${this.hole.par}`, '#ffd37a', 3200);
+    this.hud.banner(this.hole.name, `${worldOf(this.hole).name}, par ${this.hole.par}`, '#ffd37a', 3200);
   }
 
-  #event([kind, slot, v, w], s) {
+  #event([kind, slot, v, w, y], s) {
     const b = this.balls.get(slot);
     const pos = b ? [b.g.position.x, b.g.position.y, b.g.position.z] : [0, 0, 0];
     switch (kind) {
@@ -229,7 +346,22 @@ class GolfView {
         p.hit = 1;
         break;
       }
-      case 'splash': play('splash'); this.stage.burst(v, SEA + 0.3, w, ['#ffffff', '#bff1ff', '#2fb3c4'], 26, 9, 0.2); break;
+      case 'splash': {
+        const { world } = this.hole;
+        const g = floorAt(this.hole, v, w); // on the course itself: a pool of lava
+        play(world === 'volcano' ? 'boom' : world === 'moon' ? 'out' : 'splash');
+        this.stage.burst(v, (g ?? SEA) + 0.3, w, world === 'volcano' ? ['#ffd23f', '#ff7a1f', '#ff3c00'] : world === 'moon' ? ['#ffffff', '#b9a8ff'] : ['#ffffff', '#bff1ff', '#2fb3c4'], 26, 9, 0.2);
+        break;
+      }
+      case 'hop': play('boing'); this.stage.burst(...pos, ['#ffffff', '#ffd9b8'], 8, 5, 0.12); break;
+      case 'warp': play('cup'); this.stage.burst(...pos, ['#b06bff', '#25d0d6', '#ffffff'], 18, 7, 0.14); break;
+      case 'box': play('cup'); this.stage.burst(w, pos[1] + 0.5, y, ['#ffd23f', '#ff5d73', '#ffffff'], 18, 7, 0.16); this.hud.banner(ITEMS[v].name, `${this.hud.name(slot)}: ${ITEMS[v].tip}`, '#ffd37a', 1700); break;
+      case 'use': {
+        const { id } = ITEMS[v];
+        play({ magnet: 'turn', free: 'turn', boom: 'boom', hop: 'boing', brake: 'wall', rocket: 'whip' }[id], 1);
+        this.stage.burst(...pos, { boom: ['#ff8f2e', '#ffd23f', '#ffffff'], rocket: ['#ff8f2e', '#ffd23f'], brake: ['#ffffff', '#c3cfd6'] }[id] ?? [this.hud.color(slot), '#ffffff'], id === 'boom' ? 50 : 16, id === 'boom' ? 16 : 6, 0.18);
+        break;
+      }
       case 'cup': {
         play('cup');
         const [x, z] = this.hole.cup;
@@ -266,6 +398,11 @@ class GolfView {
     for (const { m, s } of u.sliders) { const p = sliderPos(s, t); m.position.x = p.x; m.position.z = p.z; }
     for (const p of u.posts) { p.hit = Math.max(0, p.hit - dt * 3.5); const k = Math.sin(p.hit * 12) * p.hit * 0.3; p.m.scale.set(1 + k, 1 - k, 1 + k); }
     u.flag.rotation.y = time * 1.2;
+    u.lava.emissiveIntensity = 0.7 + Math.sin(time * 2.2) * 0.2;
+    for (const { j, jet } of u.jets) { const k = jetOn(j, t) ? (j.period ? 4.4 + Math.sin(time * 40) * 0.4 : 1.4 + Math.sin(time * 5) * 0.25) : 0.12; jet.scale.set(1, lerp(jet.scale.y, k, Math.min(1, dt * 14)), 1); }
+    for (const m of u.rings) m.children.forEach((c, i) => { if (i) c.rotation.y = time * (i % 2 ? 2.4 : -3.1) * (1 + i * 0.3); });
+    for (const w of u.wind) { const go = time * w.v; const { z } = w; w.s.position.set(z.ax ? z.x + ((w.x - z.x + go * Math.sign(z.ax)) % z.w + z.w) % z.w : w.x, w.y, z.az ? z.z + ((w.d - z.z + go * Math.sign(z.az)) % z.d + z.d) % z.d : w.d); }
+    for (const [i, m] of this.boxes.entries()) { m.rotation.y = time * 1.6 + i; m.position.y += Math.cos(time * 2.4 + i) * dt * 0.35; }
     this.course.children.forEach((c) => { const bo = c.userData.boost; if (bo) bo[0].offset.x = -(time * 1.1) % 1; });
 
     const old = new Map(a.b.map((r) => [r[0], r]));
@@ -341,7 +478,7 @@ class GolfView {
         const [x, z] = this.hole.cup;
         const y = floorAt(this.hole, x, z);
         stage.glide([x - 7 + k * 6, y + 5, z + 8], [x, y + 1, z], k < 0.02 ? Infinity : 4, dt);
-      } else stage.glide([cx, wide * 1.12, cz + wide * 0.98], [cx, 0, cz + 0.8], 2.6, dt);
+      } else stage.glide([cx, wide * 1.2, cz + wide * 1.04], [cx, 0, cz + 0.8], 2.6, dt);
       return;
     }
     const b = this.balls.get(s.turn);
@@ -357,6 +494,7 @@ class GolfView {
 
   dispose() {
     this.gone = true;
+    removeEventListener('keydown', this.key);
     this.off?.();
     this.stage.dispose();
     this.hud.dispose();

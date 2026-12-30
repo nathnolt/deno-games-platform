@@ -171,7 +171,6 @@ class Billiards {
 
   update(dt) {
     try {
-      this.events = [];
       if (this.finished) return;
       this.timer -= dt;
       if (this.phase === 'roll') {
@@ -279,16 +278,24 @@ class Billiards {
   }
 
   snapshot() {
+    const ev = this.events; // each event goes out exactly once, also those caused by an input between two updates
+    this.events = [];
     return {
       ph: this.phase, turn: this.turn?.slot ?? -1, tl: Math.max(0, Math.ceil(this.timer)), a: this.aim, low: this.nine ? this.#lowest : 0,
       b: this.balls.filter((b) => !b.out).map((b) => [b.n, round2(b.x), round2(b.z)]),
       sc: Object.fromEntries(this.players.filter((p) => !p.left).map((p) => [p.slot, p.score])),
-      bots: this.players.filter((p) => p.bot).map((p) => p.slot), w: this.winner, ev: this.events,
+      bots: this.players.filter((p) => p.bot).map((p) => p.slot), w: this.winner, ev,
     };
   }
 
   padState(id) {
-    return { can: this.phase === 'aim' && this.turn?.id === id };
+    const can = this.phase === 'aim' && this.turn?.id === id;
+    if (!can) return { can };
+    // Where the arrows start turning from: the ball that has to be hit, or the nearest one.
+    const c = this.cue;
+    const on = this.balls.filter((b) => b.n && !b.out && (!this.nine || b.n === this.#lowest));
+    const t = on.reduce((m, b) => (Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(m.x - c.x, m.z - c.z) ? b : m));
+    return { can, face: Math.round(Math.atan2(t.z - c.z, t.x - c.x) * 1000) / 1000 };
   }
 }
 

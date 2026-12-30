@@ -1,5 +1,6 @@
 import { el } from './dom.js';
 import { Connection } from './net.js';
+import { LEVELS, musicLevel, playMusic } from './music.js';
 import { play, unlockAudio } from './sfx.js';
 import qrcode from './vendor/qrcode.js';
 
@@ -7,6 +8,7 @@ import qrcode from './vendor/qrcode.js';
 const LOAD = {
   minigames: () => import('/games/minigames/client.js'),
   mortars: () => import('/games/mortars/client.js'),
+  racing: () => import('/games/racing/client.js'),
   golf: () => import('/games/golf/client.js'),
   bowling: () => import('/games/bowling/client.js'),
   billiards: () => import('/games/billiards/client.js'),
@@ -14,7 +16,7 @@ const LOAD = {
   warlords: () => import('/games/warlords/client.js'),
   dotfield: () => import('/games/dotfield/client.js'),
 };
-const COLS = 4;
+const COLS = 5;
 const params = new URLSearchParams(location.search);
 const joinCode = params.get('join')?.toUpperCase(); // set: this is a PC joining somebody's TV party, with its own picture and controls
 
@@ -73,10 +75,18 @@ class Tv {
       case 'party': {
         const before = this.party;
         this.party = m.party;
+        if (before?.music !== m.party.music) { musicLevel(this.quiet ?? m.party.music); if (before) this.toast(`Music: ${LEVELS[m.party.music]}`); }
+        if (m.party.phase === 'menu') playMusic('menu');
         await this.#meta();
         if (!before) this.ui.index = Math.max(0, this.games.findIndex((g) => g.id === m.party.selected));
         if (before && m.party.players.length > before.players.length) play('join');
-        if (m.party.phase === 'menu' && before && before.phase !== 'menu') this.ui.view = 'grid';
+        if (performance.now() - (this.moved ?? -1e9) > 700) this.ui.index = Math.max(0, this.games.findIndex((g) => g.id === m.party.selected)); // chosen on a phone
+        if (m.party.open !== (this.ui.view === 'detail')) { this.ui.view = m.party.open ? 'detail' : 'grid'; this.ui.row = 0; if (before) play(m.party.open ? 'ok' : 'back'); }
+        if (before?.open && m.party.open && before.selected === m.party.selected) { // show on the TV what is being changed on the phone
+          const key = before.bots !== m.party.bots ? 'bots' : Object.keys(m.party.settings).find((k) => m.party.settings[k] !== before.settings[k]);
+          const row = key ? this.#rows().findIndex((r) => r.key === key) : -1;
+          if (row >= 0) { this.ui.row = row; play('move'); }
+        }
         this.#draw();
         break;
       }
@@ -106,6 +116,7 @@ class Tv {
   async #mount(room) {
     this.#unmount();
     this.room = room;
+    playMusic(room.gameId);
     const host = el('div', { class: 'game-host' });
     this.box.replaceChildren(host);
     this.box.classList.remove('hidden');
@@ -158,17 +169,16 @@ class Tv {
       const i = ui.index + ({ left: -1, right: 1, up: -COLS, down: COLS }[k] ?? 0);
       if (k === 'ok') {
         if (!party.players.length) return this.toast('Join with a phone first');
-        ui.view = 'detail';
-        ui.row = 0;
-        play('ok');
+        return this.act('open', { on: true });
       } else if (i !== ui.index && i >= 0 && i < n) {
         ui.index = i;
+        this.moved = performance.now();
         play('move');
         this.act('select', { gameId: this.games[i].id });
       }
     } else {
       const rows = this.#rows();
-      if (k === 'back') { ui.view = 'grid'; play('back'); }
+      if (k === 'back') return this.act('open', { on: false });
       if (k === 'up' || k === 'down') { const r = Math.max(0, Math.min(rows.length - 1, ui.row + (k === 'up' ? -1 : 1))); if (r !== ui.row) { ui.row = r; play('move'); } }
       const row = rows[ui.row];
       if (row.change && (k === 'left' || k === 'right' || k === 'ok')) { play('move'); row.change(k === 'left' ? -1 : 1); }
@@ -180,11 +190,17 @@ class Tv {
   #key = (e) => {
     const k = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', BrowserBack: 'back', GoBack: 'back' }[e.key];
     if (e.key === 'f' && !this.pc) return this.#fullscreen();
+    if (e.key === 'm') return this.#nextLevel();
     if (!k || e.repeat && k === 'ok') return;
     if (this.pc && this.party?.phase === 'playing') return; // the keys belong to the game
     e.preventDefault();
     this.nav(k);
   };
+
+  #nextLevel() { // on a PC in somebody's party only for this computer
+    if (this.pc) { this.quiet = ((this.quiet ?? this.party?.music ?? 2) + 3) % 4; musicLevel(this.quiet); return this.toast(`Music: ${LEVELS[this.quiet]}`); }
+    this.act('music', { v: ((this.party?.music ?? 2) + 3) % 4 });
+  }
 
   #fullscreen() {
     unlockAudio();
@@ -197,13 +213,13 @@ class Tv {
     const { party } = this;
     const rows = [{ label: 'Play', go: () => this.act('start', { gameId: g.id }) }];
     if (party.selected !== g.id) return rows; // the server is still switching
-    if (party.canBots) rows.push({ label: 'Bots in empty seats', value: party.bots ? 'Yes' : 'No', change: () => this.act('bots', { on: !party.bots }) });
+    if (party.canBots) rows.push({ key: 'bots', label: 'Bots in empty seats', value: party.bots ? 'Yes' : 'No', change: () => this.act('bots', { on: !party.bots }) });
     const set = (key, v) => this.act('settings', { settings: { ...party.settings, [key]: v } });
     const groups = new Map((g.settingGroups ?? []).map((x) => [x.id, x.label]));
     const fields = [...g.settings.filter((f) => !f.group), ...[...groups.keys()].flatMap((id) => g.settings.filter((f) => f.group === id))];
     for (const f of fields) {
       const v = party.settings[f.key];
-      const row = { label: f.label, group: f.group && groups.get(f.group) };
+      const row = { key: f.key, label: f.label, group: f.group && groups.get(f.group) };
       if (f.type === 'boolean') { row.value = v ? 'Yes' : 'No'; row.change = () => set(f.key, !v); } else if (f.type === 'number') {
         const step = f.step ?? 1;
         row.value = String(Math.round(v * 100) / 100);
@@ -251,7 +267,7 @@ class Tv {
       ...(this.pc ? [el('div', { class: 'howto' }, 'You are in party')] : [this.qr, el('div', { class: 'howto' }, 'Scan with your phone, or open ', el('span', { class: 'url' }, `${(this.base ?? location.origin).replace(/^https?:\/\//, '')}/play`), ' and enter')]),
       el('div', { class: 'bigcode' }, party.code),
       el('ul', { class: 'people' }, ...party.players.map((p) => el('li', { class: p.online ? '' : 'away', style: `--c:${p.color}` },
-        el('span', {}, p.name), p.id === party.leaderId ? el('small', {}, 'remote') : '', p.points ? String(p.points) : ''))),
+        el('span', {}, p.name), p.id === party.leaderId ? el('small', {}, 'host') : '', p.points ? String(p.points) : ''))),
       this.pc ? '' : el('button', { class: 'corner', onclick: () => this.#fullscreen() }, 'Full screen and sound'));
   }
 
@@ -266,8 +282,8 @@ class Tv {
         el('span', { class: 'votes' }, ...party.players.filter((p) => p.vote === g.id).map((p) => el('i', { style: `--c:${p.color}`, title: p.name })))))),
       el('div', { class: 'about' },
         el('div', {}, el('h2', {}, game.name), el('p', {}, game.description)),
-        el('div', { class: 'keys' }, ...(this.pc ? [lead?.id === this.id ? 'You have the remote: arrow keys and Enter' : `${lead?.name ?? 'Somebody'} picks the game`]
-          : lead ? [el('b', {}, lead.name), ' has the remote', el('br'), 'swipe, tap, hold = back'] : ['Waiting for the first player']))));
+        el('div', { class: 'keys' }, ...(this.pc ? [lead?.id === this.id ? 'You choose: arrow keys and Enter' : `${lead?.name ?? 'Somebody'} picks the game`]
+          : lead ? [el('b', {}, lead.name), ' chooses the game'] : ['Waiting for the first player']))));
   }
 
   #detail(g) {
@@ -279,7 +295,7 @@ class Tv {
       list.push(el('button', { class: `opt${i === this.ui.row ? ' on' : ''}${r.go ? ' play' : ''}`, tabIndex: -1, onclick: () => { this.ui.row = i; this.nav('ok'); } }, el('span', {}, r.label), r.value === undefined ? '' : el('span', { class: 'val' }, r.value)));
     });
     return el('div', { class: 'detail' },
-      el('div', {}, el('img', { src: `/games/${g.id}/cover.webp`, alt: '' }), el('h2', {}, g.name), el('p', {}, g.description), el('p', { class: 'how' }, g.phone.how), el('p', {}, `Up to ${g.maxPlayers ?? 4} players at once; more can join and take turns.`)),
+      el('div', {}, el('img', { src: `/games/${g.id}/cover.webp`, alt: '' }), el('h2', {}, g.name), el('p', {}, g.description), el('p', { class: 'how' }, g.phone.how), el('p', {}, `Up to ${g.maxPlayers ?? 4} players; if more join, they rotate in.`)),
       el('div', { class: 'opts' }, ...list));
   }
 

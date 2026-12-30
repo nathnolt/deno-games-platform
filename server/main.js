@@ -3,6 +3,14 @@
 import { Platform } from './platform.js';
 import { games } from './games.js';
 
+// The last safety net. Errors are handled where they happen; one that slips through is written down, and everybody plays on.
+for (const kind of ['error', 'unhandledrejection']) {
+  globalThis.addEventListener(kind, (e) => {
+    e.preventDefault();
+    console.error(`Unexpected ${kind}:`, e.error ?? e.reason);
+  });
+}
+
 const platform = new Platform(games);
 const port = Number(Deno.env.get('PORT') ?? 9001);
 

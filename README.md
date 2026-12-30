@@ -18,6 +18,10 @@ The start page asks **TV game** or **PC game**:
 | `/play` | **a phone** joins here (the QR code opens it). Opened on a computer it joins the TV party with its own screen, mouse and keyboard |
 | `/pc` | **PC game**: the lobby with rooms, everybody on their own computer |
 
+Every game has its own jazz piece ([`client/music`](client/music/README.md)); the phone's menu, `m` on the TV and the Music button in a PC room set the volume.
+
+Keeping it running on a server: [`DEPLOY.md`](DEPLOY.md).
+
 How TV mode works, and how to give a game phone controls: [`TV_MODE.md`](TV_MODE.md).
 
 In the PC lobby: open the page in several tabs / devices, or hit **Play solo** for 1 human vs bots (with a settings page first).

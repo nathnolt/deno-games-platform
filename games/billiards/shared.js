@@ -13,7 +13,7 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Your turn: pull back anywhere, away from where the ball should go. Let go to shoot.', botSeats: 2 },
+  phone: { how: 'Your turn: pull back away from where the ball should go. Or turn with the arrows and hold the button for power.', botSeats: 2 },
   settings: [
     { type: 'select', key: 'mode', label: 'Rules', default: 'nine', options: [{ value: 'nine', label: 'Nine-ball' }, { value: 'points', label: 'Points race' }] },
     { type: 'number', key: 'shotTime', label: 'Seconds per shot', min: 10, max: 60, step: 5, default: 30 },

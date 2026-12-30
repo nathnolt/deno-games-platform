@@ -2,6 +2,10 @@ import { Room } from './room.js';
 import { Party, makeCode } from './party.js';
 
 const OPEN = 1; // WebSocket.OPEN
+const SLOW = 512 * 1024; //        bytes waiting for one slow connection: skip pictures of the game until it caught up
+const STUCK = 8 * 1024 * 1024; //  ... and at this point it is hopeless
+const MESSAGES = 300; //           per second and connection; a phone sends about 30
+const MAX_PARTIES = 500;
 
 /**
  * Connections, lobby and room management. Works with any standard WebSocket object
@@ -25,7 +29,17 @@ export class Platform {
       party: null, //       TV mode: set by Party while this connection is a TV or a phone
       partyMember: null,
       badCodes: 0,
-      sendRaw: (json) => ws.readyState === OPEN && ws.send(json),
+      /** canSkip: a picture of the game. The next one replaces it, so a slow connection may miss it. */
+      sendRaw: (json, canSkip = false) => {
+        if (ws.readyState !== OPEN) return;
+        if (ws.bufferedAmount > STUCK) return void ws.close();
+        if (canSkip && ws.bufferedAmount > SLOW) return;
+        try {
+          ws.send(json);
+        } catch (err) {
+          console.error('send failed', err);
+        }
+      },
       send: (msg) => client.sendRaw(JSON.stringify(msg)),
       close: () => ws.close?.(),
     };
@@ -38,7 +52,13 @@ export class Platform {
     if (ws.readyState === OPEN) hello();
     else ws.addEventListener('open', hello, { once: true });
 
+    let budget = MESSAGES;
+    let filled = performance.now();
     ws.addEventListener('message', (e) => {
+      const now = performance.now();
+      budget = Math.min(MESSAGES, budget + ((now - filled) / 1000) * MESSAGES);
+      filled = now;
+      if (--budget < 0) return; // a flood
       if (typeof e.data !== 'string' || e.data.length > 4096) return;
       let msg;
       try {
@@ -53,10 +73,15 @@ export class Platform {
       }
     });
     ws.addEventListener('close', () => {
-      client.party?.detach(client);
-      this.#leave(client);
       this.#clients.delete(client.id);
+      try {
+        client.party?.detach(client);
+        this.#leave(client);
+      } catch (err) {
+        console.error('Error while a connection closed', err);
+      }
     });
+    ws.addEventListener('error', () => {}); // a lost connection; 'close' follows
   }
 
   #handle(c, msg) {
@@ -66,6 +91,7 @@ export class Platform {
         this.#leave(c);
         let party = [...this.#parties.values()].find((p) => p.tvToken === msg.token);
         if (!party) {
+          if (this.#parties.size >= MAX_PARTIES) throw new Error('Too many parties at the moment. Try again later.');
           const code = makeCode((x) => this.#parties.has(x));
           party = new Party(code, this.phoneGames, () => this.#parties.delete(code));
           this.#parties.set(code, party);
@@ -96,7 +122,10 @@ export class Platform {
         this.#leave(c);
         const id = Math.random().toString(36).slice(2, 6);
         const name = String(msg.name ?? '').trim().slice(0, 30) || (solo ? `Solo ${game.meta.name}` : `${c.name}'s room`);
-        const room = new Room(id, name, game, () => this.#broadcastRooms(), { solo });
+        const room = new Room(id, name, game, () => this.#broadcastRooms(), {
+          solo,
+          onAbort: () => { this.#rooms.delete(id); for (const m of [...this.#clients.values()]) if (m.room === room) room.leave(m); this.#broadcastRooms(); },
+        });
         this.#rooms.set(id, room);
         room.join(c);
         // Solo does NOT auto-start: the client shows a settings page (pre-filled with soloSettings), then sends 'start'.

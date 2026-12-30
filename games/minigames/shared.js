@@ -4,17 +4,18 @@ export { COLORS };
 
 /**
  * The little games. `control`: 'tap' (one button), 'hold' (press and keep pressing), 'stick' (move) or 'both' (move + button).
+ * `button`: the word on the phone's button ('Jump' when left out).
  * To add one: a line here, its rules in arenas.js, its looks in props.js.
  */
 export const GAMES = {
   rope: { name: 'Jump the Rope', how: 'Jump when the rope comes round', control: 'tap' },
   tiles: { name: 'Crumble Floor', how: 'Keep moving, the floor falls away', control: 'both' },
-  sumo: { name: 'Belly Bump', how: 'Push the others off, button to charge', control: 'both' },
+  sumo: { name: 'Belly Bump', how: 'Push the others off, button to charge', control: 'both', button: 'Charge' },
   log: { name: 'Spinning Log', how: 'Jump over the log', control: 'both' },
   rain: { name: 'Coconut Rain', how: 'Stay out of the shadows', control: 'stick' },
   bomb: { name: 'Hot Pineapple', how: 'Touch somebody to pass it on', control: 'stick' },
   colors: { name: 'Colour Panic', how: 'Run to the colour on the screen', control: 'both' },
-  freeze: { name: 'Sleepy Gorilla', how: 'Hold to run, let go when he looks', control: 'hold' },
+  freeze: { name: 'Sleepy Gorilla', how: 'Hold to run, let go when he looks', control: 'hold', button: 'Run' },
 };
 export const GAME_IDS = Object.keys(GAMES);
 
@@ -29,7 +30,7 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Left thumb anywhere: move. Right thumb anywhere: jump or charge.', botSeats: 4 },
+  phone: { how: 'A direction pad and one button. The phone shows what each game needs.', botSeats: 4 },
   settings: [
     { type: 'number', key: 'rounds', label: 'Rounds', min: 1, max: 16, step: 1, default: 6 },
     { type: 'select', key: 'only', label: 'Which games', default: 'mix', options: [{ value: 'mix', label: 'A mix' }, ...GAME_IDS.map((id) => ({ value: id, label: GAMES[id].name }))] },

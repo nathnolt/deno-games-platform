@@ -6,21 +6,31 @@
 // A hole is a list of rectangular floor pieces { x, z, w, d, y, y2?, dir? }: with y2 the floor slopes from y to y2 along dir ('x' | 'z').
 // Walls appear by themselves along every edge that borders on nothing, except the sides named in `open` ('n','e','s','w'; n = far side).
 //   bumps    round hills (h > 0) or hollows (h < 0) added on top of the floor
-//   zones    { type: 'sand' | 'ice' | 'boost', x, z, w, d, ax?, az? }
+//   zones    { type: 'sand' | 'ice' | 'boost' | 'wind' | 'lava', x, z, w, d, ax?, az? } (lava counts as falling off)
+//   jets     { x, z, r, up, period?, phase? }: throws a ball up; with a period it is a geyser that is on a third of the time
+//   portals  { a: [x, z], b: [x, z] }: in at a, out at b, just as fast
+// `world` decides about gravity and how far a ball rolls, and about the looks.
 //   spinners rotating arms, sliders moving blocks, posts bouncy mushrooms, walls extra walls [x1, z1, x2, z2]
 
 export const R = 0.46; //      ball radius
 export const CUP_R = 0.78;
 export const MAX_SPEED = 23; // full power
-const G = 20;
 const STEP = 1 / 240;
 const WALL_T = 0.16; //        half thickness
 export const WALL_H = 0.6;
 const FALL_Y = -7;
 const CAPTURE_SPEED = 9.5;
 const FRICTION = { grass: 2.1, sand: 11, ice: 0.25, boost: 1 };
+/** g = gravity, grass = how much the ground slows a ball down */
+export const WORLDS = {
+  islands: { name: 'Banana Islands', g: 20, grass: 2.1 },
+  frost: { name: 'Frostbite Peaks', g: 20, grass: 1.5 },
+  volcano: { name: 'Lava Links', g: 20, grass: 2.3 },
+  moon: { name: 'Moon Greens', g: 7, grass: 1.7 },
+};
+export const worldOf = (hole) => WORLDS[hole.world ?? 'islands'];
 
-export const HOLES = [
+const ISLANDS = [
   { name: 'First Banana', par: 2, tee: [2.6, 7], cup: [28.5, 7], pieces: [{ x: 0, z: 3, w: 32, d: 8 }], bumps: [{ x: 15, z: 7, r: 3.2, h: 0.75 }], posts: [{ x: 22, z: 4.6, r: 0.6 }, { x: 22, z: 9.4, r: 0.6 }] },
   { name: 'Around the Bend', par: 3, tee: [2.6, 13], cup: [30, 3],
     pieces: [{ x: 0, z: 10, w: 24, d: 6 }, { x: 18, z: 0, w: 6, d: 10 }, { x: 24, z: 0, w: 9, d: 6 }],
@@ -48,8 +58,68 @@ export const HOLES = [
     pieces: [{ x: 0, z: 0, w: 34, d: 16 }], bumps: [{ x: 25, z: 8, r: 7, h: 2.6 }, { x: 25, z: 8, r: 2.6, h: -1.3 }],
     zones: [{ type: 'boost', x: 12, z: 2, w: 3, d: 3, ax: 0.8, az: 0.35 }], posts: [{ x: 14, z: 8, r: 0.8 }, { x: 12, z: 12.5, r: 0.8 }] },
 ];
-/** Which holes a short game uses: a mix of easy and spectacular ones. */
-export const TOURS = { 3: [0, 3, 8], 6: [0, 1, 3, 4, 6, 8], 9: [0, 1, 2, 3, 4, 5, 6, 7, 8] };
+const FROST = [
+  { name: 'First Frost', par: 2, tee: [2.6, 7], cup: [29.5, 7], pieces: [{ x: 0, z: 2.5, w: 33, d: 9 }],
+    zones: [{ type: 'ice', x: 9, z: 2.5, w: 11, d: 9 }], posts: [{ x: 21, z: 5, r: 0.8 }, { x: 21, z: 9, r: 0.8 }] },
+  { name: 'Frozen Lake', par: 3, tee: [2.6, 3.2], cup: [30, 12.6], pieces: [{ x: 0, z: 0, w: 33, d: 16 }],
+    zones: [{ type: 'ice', x: 7, z: 0, w: 18, d: 16 }], posts: [{ x: 11, z: 6, r: 0.8 }, { x: 15, z: 11, r: 0.8 }, { x: 19, z: 4.6, r: 0.8 }, { x: 22, z: 9.6, r: 0.8 }, { x: 28, z: 9, r: 0.7 }] },
+  { name: 'Ski Jump', leap: true, par: 3, tee: [2.6, 7], cup: [31, 7],
+    pieces: [{ x: 0, z: 3, w: 9, d: 8, y: 3 }, { x: 9, z: 3, w: 6, d: 8, y: 3, y2: 0, dir: 'x' }, { x: 15, z: 3, w: 4, d: 8, y: 0, y2: 1.3, dir: 'x', open: 'e' }, { x: 23, z: 0, w: 11, d: 14, open: 'w' }],
+    zones: [{ type: 'ice', x: 9, z: 3, w: 6, d: 8 }], posts: [{ x: 28, z: 4, r: 0.7 }, { x: 28, z: 10, r: 0.7 }] },
+  { name: 'Snowball Alley', par: 3, tee: [2.6, 7], cup: [31.5, 7], pieces: [{ x: 0, z: 2, w: 34, d: 10 }],
+    zones: [{ type: 'ice', x: 14.5, z: 2, w: 8, d: 10 }],
+    sliders: [{ x: 11, z: 7, w: 1.6, d: 3.4, dz: 3.1, period: 4.4 }, { x: 18.5, z: 7, w: 1.6, d: 3.4, dz: 3.1, period: 3.8, phase: 0.4 }, { x: 26, z: 7, w: 1.6, d: 3.4, dz: 3.1, period: 3.2, phase: 0.7 }] },
+  { name: 'Blizzard', par: 3, tee: [2.6, 4], cup: [30, 4],
+    pieces: [{ x: 0, z: 0, w: 8, d: 13 }, { x: 8, z: 0, w: 15, d: 13, open: 's' }, { x: 23, z: 0, w: 10, d: 13 }],
+    zones: [{ type: 'wind', x: 8, z: 0, w: 15, d: 13, az: 5 }], posts: [{ x: 15.5, z: 4, r: 0.9 }, { x: 25, z: 9, r: 0.8 }] },
+  { name: 'Avalanche Peak', par: 4, tee: [2.6, 8], cup: [25, 8], pieces: [{ x: 0, z: 0, w: 34, d: 16 }],
+    bumps: [{ x: 25, z: 8, r: 7.5, h: 2.7 }, { x: 25, z: 8, r: 2.8, h: -1.4 }], zones: [{ type: 'ice', x: 7, z: 4, w: 5, d: 8 }],
+    spinners: [{ x: 14.2, z: 8, len: 3.4, speed: 1.1 }], posts: [{ x: 14.2, z: 1.9, r: 0.8 }, { x: 14.2, z: 14.1, r: 0.8 }] },
+];
+const VOLCANO = [
+  { name: 'Hot Feet', par: 2, tee: [2.6, 7], cup: [30, 7], pieces: [{ x: 0, z: 2, w: 33, d: 10 }],
+    zones: [{ type: 'lava', x: 10, z: 2, w: 3, d: 4.4 }, { type: 'lava', x: 20, z: 7.6, w: 3, d: 4.4 }] },
+  { name: 'Lava Bridge', par: 3, tee: [2.6, 7], cup: [30, 4],
+    pieces: [{ x: 0, z: 2, w: 9, d: 10 }, { x: 9, z: 5.2, w: 13, d: 3.6, open: 'ns' }, { x: 22, z: 1, w: 11, d: 12 }], posts: [{ x: 26, z: 7, r: 0.8 }] },
+  { name: 'Geyser Field', leap: true, par: 3, tee: [2.6, 5], cup: [30, 5], pieces: [{ x: 0, z: 0, w: 33, d: 14 }],
+    zones: [{ type: 'lava', x: 14, z: 0, w: 4.5, d: 10.8 }],
+    jets: [{ x: 11.8, z: 5, r: 1.5, up: 8.5, period: 3 }, { x: 11.8, z: 9, r: 1.2, up: 8.5, period: 3, phase: 0.5 }] },
+  { name: 'Crater Rim', par: 3, tee: [2.6, 8], cup: [30, 8], pieces: [{ x: 0, z: 0, w: 33, d: 16 }],
+    bumps: [{ x: 16, z: 8, r: 7.5, h: -1.05 }], zones: [{ type: 'lava', x: 14.2, z: 6.2, w: 3.6, d: 3.6 }], posts: [{ x: 26, z: 5.4, r: 0.8 }, { x: 26, z: 10.6, r: 0.8 }] },
+  { name: 'Burning Bend', par: 4, tee: [2.6, 3], cup: [3, 13],
+    pieces: [{ x: 0, z: 0, w: 32, d: 6 }, { x: 26, z: 6, w: 6, d: 4 }, { x: 0, z: 10, w: 32, d: 6 }],
+    walls: [[29, 0, 32, 3], [32, 13, 29, 16]],
+    zones: [{ type: 'lava', x: 12, z: 0, w: 2.4, d: 2 }, { type: 'lava', x: 20, z: 4, w: 2.4, d: 2 }, { type: 'lava', x: 13, z: 13.8, w: 3, d: 2.2 }, { type: 'boost', x: 20, z: 10.6, w: 2.5, d: 3, ax: -1 }] },
+  { name: 'Heart of the Volcano', par: 4, tee: [2.6, 7.5], cup: [31, 3],
+    pieces: [{ x: 0, z: 3, w: 9, d: 9, y: 3 }, { x: 9, z: 5, w: 5, d: 5, y: 3, y2: 1.5, dir: 'x' }, { x: 14, z: 1, w: 9, d: 13, y: 1.5 }, { x: 23, z: 0, w: 11, d: 15 }],
+    spinners: [{ x: 18.5, z: 7.5, len: 3.6, speed: 1.2 }], zones: [{ type: 'lava', x: 26, z: 5.4, w: 5, d: 3 }] },
+];
+const MOON = [
+  { name: 'One Small Putt', leap: true, par: 2, tee: [2.6, 7], cup: [30, 7],
+    pieces: [{ x: 0, z: 3, w: 12, d: 8 }, { x: 12, z: 3, w: 3, d: 8, y: 0, y2: 0.8, dir: 'x', open: 'e' }, { x: 19.5, z: 1, w: 14, d: 12, open: 'w' }], bumps: [{ x: 30, z: 7, r: 3.5, h: -0.7 }] },
+  { name: 'Crater Field', par: 3, tee: [2.6, 3.2], cup: [29, 11.5], pieces: [{ x: 0, z: 0, w: 33, d: 15 }],
+    bumps: [{ x: 11, z: 4.5, r: 3.6, h: -0.9 }, { x: 18.5, z: 10, r: 4, h: -1 }, { x: 24, z: 3.6, r: 3, h: -0.8 }, { x: 29, z: 11.5, r: 3.2, h: -0.7 }, { x: 10, z: 11, r: 3, h: 0.8 }] },
+  { name: 'Wormhole', par: 3, tee: [2.6, 7], cup: [30, 7],
+    pieces: [{ x: 0, z: 0, w: 14, d: 14 }, { x: 20, z: 0, w: 13, d: 14 }],
+    portals: [{ a: [11.5, 7], b: [22, 11.6] }, { a: [11.5, 2], b: [22, 2.6] }], posts: [{ x: 7.5, z: 7, r: 0.9 }, { x: 26, z: 9, r: 0.8 }] },
+  { name: 'Trampolines', leap: true, par: 3, tee: [2.6, 7], cup: [29.5, 7],
+    pieces: [{ x: 0, z: 2, w: 10, d: 10 }, { x: 10, z: 2, w: 10, d: 10, y: 1.7 }, { x: 20, z: 1, w: 13, d: 12, y: 3.4 }],
+    jets: [{ x: 7.4, z: 7, r: 1.7, up: 6.6 }, { x: 17.2, z: 7, r: 1.7, up: 6.6 }] },
+  { name: 'Satellites', par: 3, tee: [2.6, 7.5], cup: [30, 7.5], pieces: [{ x: 0, z: 0, w: 33, d: 15 }],
+    spinners: [{ x: 11, z: 7.5, len: 5.4, speed: 0.75 }, { x: 22, z: 7.5, len: 5.4, speed: -0.95 }] },
+  { name: 'The Dark Side', leap: true, par: 4, tee: [2.6, 3], cup: [29.5, 3],
+    pieces: [{ x: 0, z: 0, w: 13, d: 6 }, { x: 0, z: 9, w: 11, d: 6 }, { x: 11, z: 9, w: 3, d: 6, y: 0, y2: 0.9, dir: 'x', open: 'e' }, { x: 19, z: 0, w: 14, d: 15, open: 'w' }],
+    portals: [{ a: [10.8, 3], b: [2.4, 12] }], bumps: [{ x: 25, z: 9.5, r: 3, h: 0.9 }], posts: [{ x: 26, z: 4.5, r: 0.7 }] },
+];
+export const HOLES = [ISLANDS, FROST, VOLCANO, MOON].flatMap((list, i) => list.map((h) => ({ ...h, world: Object.keys(WORLDS)[i] })));
+
+/** Which holes a game uses: a mix of easy and spectacular ones. A world has 9 (islands) or 6 (the others). */
+const TOURS = {
+  tour: { 3: [0, 11, 21], 6: [0, 9, 17, 21, 3, 20], 9: [0, 9, 15, 21, 3, 11, 17, 23, 26] },
+  islands: { 3: [0, 3, 8], 6: [0, 1, 3, 4, 6, 8], 9: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
+  ...Object.fromEntries([['frost', 9], ['volcano', 15], ['moon', 21]].map(([id, n]) => [id, { 3: [n, n + 2, n + 5], 6: [0, 1, 2, 3, 4, 5].map((i) => n + i) }])),
+};
+export const tourOf = (world, holes) => { const t = TOURS[world] ?? TOURS.tour; return t[holes] ?? t[6]; };
 
 const pieceY = (p, x, z) => {
   const y = p.y ?? 0;
@@ -70,12 +140,13 @@ export const bumpY = (hole, x, z) => {
 /** Height of the highest floor at (x, z) that is not above `max`; null over nothing. */
 export function floorAt(hole, x, z, max = Infinity) {
   let best = null;
+  const bump = bumpY(hole, x, z);
   for (const p of hole.pieces) {
     if (!inside(p, x, z)) continue;
-    const y = pieceY(p, x, z);
+    const y = pieceY(p, x, z) + bump;
     if (y <= max && (best === null || y > best)) best = y;
   }
-  return best === null ? null : best + bumpY(hole, x, z);
+  return best;
 }
 
 /** Walls of a hole: [{ x1, z1, x2, z2, y1, y2 (floor height at both ends), h, cliff? }]. Worked out once per hole. */
@@ -134,6 +205,11 @@ export const sliderPos = (s, t) => {
 };
 const zoneAt = (hole, x, z) => (hole.zones ?? []).find((q) => inside(q, x, z));
 
+/** Is a geyser blowing at this moment? Without a period it always is (a trampoline). */
+export const jetOn = (j, t) => !j.period || (((t / j.period + (j.phase ?? 0)) % 1) + 1) % 1 < 0.36;
+
+export const isLava = (hole, x, z) => zoneAt(hole, x, z)?.type === 'lava';
+
 export const teeBall = (hole) => makeBall(hole, hole.tee[0], hole.tee[1]);
 export const makeBall = (hole, x, z) => ({ x, z, y: (floorAt(hole, x, z) ?? 0) + R, vx: 0, vy: 0, vz: 0, still: 0, moving: false });
 
@@ -177,7 +253,8 @@ export function stepBall(hole, b, t, ev) {
   const [cx, cz] = hole.cup;
   let onIt = false;
   let slope = 0;
-  let mu = FRICTION.grass;
+  const { g: G, grass } = worldOf(hole);
+  let mu = grass;
   if (b.moving) {
     b.vy -= G * STEP;
     b.x += b.vx * STEP;
@@ -204,7 +281,9 @@ export function stepBall(hole, b, t, ev) {
       }
       slope = G * Math.hypot(nx, nz);
       const zone = zoneAt(hole, b.x, b.z);
-      if (zone) mu = FRICTION[zone.type];
+      if (zone?.type === 'lava') return 'fall';
+      if (zone) mu = FRICTION[zone.type] ?? grass;
+      if (zone?.type === 'wind') { b.vx += (zone.ax ?? 0) * STEP; b.vz += (zone.az ?? 0) * STEP; }
       if (zone?.type === 'boost') {
         b.vx += (zone.ax ?? 0) * 34 * STEP;
         b.vz += (zone.az ?? 0) * 34 * STEP;
@@ -218,6 +297,15 @@ export function stepBall(hole, b, t, ev) {
       }
     }
     if (b.y < FALL_Y) return 'fall';
+    if (onIt) {
+      for (const j of hole.jets ?? []) if (Math.hypot(b.x - j.x, b.z - j.z) < j.r && jetOn(j, t)) { b.vy = j.up; b.y += 0.05; onIt = false; ev?.('hop', 9); }
+      for (const p of hole.portals ?? []) {
+        if (Math.hypot(b.x - p.a[0], b.z - p.a[1]) > 0.85) continue;
+        [b.x, b.z] = p.b;
+        b.y = floorAt(hole, b.x, b.z) + R;
+        ev?.('warp', 9);
+      }
+    }
   }
 
   for (const w of wallsOf(hole)) {
@@ -262,7 +350,11 @@ export function stepBall(hole, b, t, ev) {
   if (!b.moving) return null;
   const cd = Math.hypot(b.x - cx, b.z - cz);
   const speed = Math.hypot(b.vx, b.vz);
-  if (onIt && cd < CUP_R && speed < CAPTURE_SPEED) return 'cup';
+  if (b.magnet && cd < 6 && cd > 0.05) { // the magnet: pulls towards the cup and slows down what would fly past
+    b.vx += (-(b.x - cx) / cd * 22 - b.vx * 1.6) * STEP;
+    b.vz += (-(b.z - cz) / cd * 22 - b.vz * 1.6) * STEP;
+  }
+  if (onIt && cd < CUP_R && speed < CAPTURE_SPEED + (b.magnet ? 5 : 0)) return 'cup';
   if (onIt && cd < CUP_R + 0.45 && speed < 5) { // the edge of the cup leans inwards a little
     b.vx -= ((b.x - cx) / cd) * 9 * STEP;
     b.vz -= ((b.z - cz) / cd) * 9 * STEP;
@@ -311,7 +403,7 @@ export function distanceField(hole) {
     const z = (j + 0.5) * C;
     const y = floorAt(hole, x, z);
     const type = zoneAt(hole, x, z)?.type;
-    cost[j * w + i] = y === null ? (hole.leap ? 5 : 60) : type === 'sand' ? 2.2 : 1;
+    cost[j * w + i] = y === null || type === 'lava' ? (hole.leap ? 5 : 60) : type === 'sand' ? 2.2 : 1;
   }
   const dist = new Float64Array(w * h).fill(Infinity);
   const start = Math.floor(hole.cup[1] / C) * w + Math.floor(hole.cup[0] / C);
@@ -322,6 +414,11 @@ export function distanceField(hole) {
     for (const c of open) {
       const ci = c % w;
       const cj = (c - ci) / w;
+      for (const p of hole.portals ?? []) {
+        if (Math.floor(p.b[1] / C) * w + Math.floor(p.b[0] / C) !== c) continue;
+        const a = Math.floor(p.a[1] / C) * w + Math.floor(p.a[0] / C);
+        if (dist[c] + 1 < dist[a]) { dist[a] = dist[c] + 1; next.push(a); }
+      }
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const i = ci + di;
         const j = cj + dj;
@@ -340,6 +437,7 @@ export function distanceField(hole) {
 
 /** The direction a golfer would face from (x, z): towards the shortest way to the cup, looking a few metres ahead. */
 export function facing(hole, x, z) {
+  if (hole.leap && Math.hypot(x - hole.tee[0], z - hole.tee[1]) < 1) return 0; // straight at the jump
   const field = distanceField(hole);
   let best = Infinity;
   let angle = Math.atan2(hole.cup[1] - z, hole.cup[0] - x);
@@ -349,9 +447,11 @@ export function facing(hole, x, z) {
     const px = x + Math.cos(a) * reach;
     const pz = z + Math.sin(a) * reach;
     if (floorAt(hole, px, pz) === null) continue;
+    if (!hole.leap && [0.2, 0.4, 0.6, 0.8].some((k) => floorAt(hole, x + (px - x) * k, z + (pz - z) * k) === null)) continue; // not across a gap
     if (field(px, pz) < best - 0.3) { best = field(px, pz); angle = a; }
   }
   const direct = Math.atan2(hole.cup[1] - z, hole.cup[0] - x);
+  if (angle !== direct && field(x, z) > 1.5 * Math.hypot(hole.cup[0] - x, hole.cup[1] - z)) return angle; // the cup is around a corner
   const off = Math.atan2(Math.sin(angle - direct), Math.cos(angle - direct));
   return Math.abs(off) < 0.3 ? direct : angle; // nearly straight at it anyway: then exactly at it
 }

@@ -2,6 +2,8 @@
 let ctx = null;
 let out = null;
 let noiseBuf = null;
+/** Shared with music.js. onRunning: called when the browser allows sound. */
+export const audio = { get ctx() { return ctx; }, onRunning: [] };
 export function unlockAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
@@ -15,7 +17,14 @@ export function unlockAudio() {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state === 'running') return started();
+  ctx.resume().then(started, () => {});
+}
+let told = false;
+function started() {
+  if (told || ctx.state !== 'running') return;
+  told = true;
+  for (const f of audio.onRunning) f();
 }
 for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, unlockAudio, { passive: true });
 
