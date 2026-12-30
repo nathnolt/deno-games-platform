@@ -48,7 +48,7 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Point on the dial to aim, hold Fire for power and let go. Tap the weapon to choose another. Arrows walk, Jump twice for a high jump back.', botSeats: 3 },
+  phone: { how: 'Left: walk. Right: jump, or go to Fire mode. There the left arrows aim, the small arrows on the right change the weapon, and you hold Fire for power. Back lets you walk again.', botSeats: 3 },
   settings: [
     { type: 'select', key: 'world', label: 'World', default: 'random', options: [{ value: 'random', label: 'Surprise me' }, ...WORLDS.map((w) => ({ value: w.id, label: w.name }))] },
     { type: 'select', key: 'arsenal', label: 'Weapons', default: 'all', options: [{ value: 'all', label: 'Everything' }, { value: 'classic', label: 'Only three' }, { value: 'mad', label: 'Everything, unlimited' }] },

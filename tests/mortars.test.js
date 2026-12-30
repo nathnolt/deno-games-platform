@@ -1,5 +1,5 @@
 import { mortars } from '../games/mortars/server.js';
-import { WEAPONS, WORLDS, makeWorld } from '../games/mortars/shared.js';
+import { WEAPONS, WORLDS, makeWorld, carve } from '../games/mortars/shared.js';
 import { defaultSettings } from '../shared/settings.js';
 
 const ok = (c, m) => { if (!c) throw new Error(`FAILED: ${m}`); console.log(`ok  - ${m}`); };
@@ -48,7 +48,7 @@ for (const [i, w] of WEAPONS.entries()) {
   if (w.use === 'power') { b.run(0.5); if (!(b.g.snapshot().pw > 0.2)) throw new Error(`FAILED: ${w.id} charges`); b.g.onInput('a', { fire: 0 }); }
   b.run(0.1);
   if (w.id === 'nuts') { if (b.g.phase !== 'turn') throw new Error('FAILED: second nut'); b.g.onInput('a', { fire: 1 }); b.run(0.1); }
-  if (w.id === 'hat') { b.g.onInput('a', { jump: 1 }); b.run(1); ok(me.y > y0 + 4 && b.g.phase === 'turn', 'Propeller hat: up in the air, still my turn'); continue; }
+  if (w.id === 'hat') { for (let y = 2; y < 16; y++) carve(b.g.map, me.x, me.y + y, 2.4); /* open sky */ b.g.onInput('a', { jump: 1 }); b.run(1); ok(me.y > y0 + 4 && b.g.phase === 'turn', 'Propeller hat: up in the air, still my turn'); continue; }
   if (w.id === 'mole') { b.run(1.5); ok(b.g.craters.length > craters + 5 && Math.hypot(me.x - x0, me.y - y0) > 5 && b.g.phase === 'turn', 'Mole: a tunnel, still my turn'); continue; }
   if (w.id === 'mango') { ok(Math.abs(me.x - x0) > 4 && b.g.phase !== 'turn', 'Magic mango: somewhere else'); continue; }
   if (b.g.phase !== 'retreat') throw new Error(`FAILED: ${w.id}: turn should be over, is ${b.g.phase}`);
@@ -62,9 +62,13 @@ for (const [i, w] of WEAPONS.entries()) {
   for (let n = 0; n < 2; n++) {
     b.until(() => b.g.padState('a').can || b.result, 90);
     b.g.monkeys.forEach((m) => { m.hp = 100; });
+    if (!b.g.padState('a').can) throw new Error('FAILED: the test match ended early');
     b.g.onInput('a', { w: i });
-    b.g.onInput('a', { cursor: [0, -30] });
-    if (!b.g.cursor) throw new Error('FAILED: no cross');
+    const gap = (x) => Math.min(...b.g.monkeys.map((m) => Math.abs(m.x - x)));
+    const to = Array.from({ length: 90 }, (_, k) => k + 3).reduce((p, q) => (gap(q) > gap(p) ? q : p));
+    for (let k = 0; k < 4; k++) b.g.onInput('a', { cursor: [to - (b.g.cursor?.[0] ?? to), 0] }); // far from everybody who has to live on
+    if (n === 0) b.g.monkeys.forEach((m) => { m.hp = 190; });
+    if (!b.g.cursor) throw new Error(`FAILED: no cross; over: ${!!b.result}, can: ${b.g.padState('a').can}, dead: ${b.g.monkeys.map((m) => m.dead)}`);
     b.g.onInput('a', { fire: 1 });
     b.run(1);
   }

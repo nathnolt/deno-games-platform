@@ -1256,7 +1256,7 @@ class BalanceView {
     this.whiteTex = white;
     this.#buildScene();
     this.#buildUi();
-    this.root = el('div', { class: 'bb-root' }, this.renderer.domElement, this.hud, this.cdEl, this.menu, this.result);
+    this.root = el('div', { class: `bb-root${ctx.tv ? ' bb-tv' : ''}` }, this.renderer.domElement, this.hud, this.cdEl, this.menu, this.result);
     ctx.container.append(this.root);
     this.hands = handCursors(meta.seatColors[ctx.me.slot] ?? '#ffffff'); // your cursor is a hand in YOUR colour
     this.#loadGfx();
@@ -3549,7 +3549,7 @@ void main() {
     const cu = this.snap?.ph === PHASE.MENU ? null : this.snap?.cu;
     const held = new Set();
     for (const v of this.bodyViews.values()) if (v.st === BODY.HELD || v.st === BODY.HELD_BAD) held.add(v.owner);
-    const size = (CURSOR_SIZE * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.renderer.domElement.clientHeight);
+    const size = (CURSOR_SIZE * (this.ctx.tv ? 2 : 1) * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.renderer.domElement.clientHeight);
     const k = 1 - Math.exp(-dt * 25);
     for (const [slot, h] of this.handViews) {
       if (cu?.[slot] && slot !== this.ctx.me.slot) continue;
@@ -3578,8 +3578,16 @@ void main() {
         const [hx, hy] = handHot(kind);
         h.sprite.center.set(hx / 32, 1 - hy / 32); // (the hot spot of the hand is at the pointer)
       }
-      h.x += (c[0] - h.x) * k;
-      h.y += (c[1] - h.y) * k;
+      let [tx, ty] = c;
+      const at = c.length > 3 ? this.tableViews.get(c[3])?.cur : null; // a phone's hand at the table: on the block it would take, seen along the line of sight
+      if (at) {
+        const cam = this.camera.position;
+        const f = cam.z / (cam.z - at.z);
+        tx = cam.x + (at.x - cam.x) * f;
+        ty = cam.y + (at.y - cam.y) * f;
+      }
+      h.x += (tx - h.x) * k;
+      h.y += (ty - h.y) * k;
       h.sprite.position.set(h.x, h.y, 0);
       h.sprite.scale.set(size, size, 1);
     }
@@ -3776,9 +3784,9 @@ void main() {
   }
 
   #updateHud(s) {
-    this.menuSub.textContent = this.spectator ? 'Watching: the players are choosing a level…' : 'Choose a level';
+    this.menuSub.textContent = this.ctx.tv ? 'Choose a level on your phone' : this.spectator ? 'Watching: the players are choosing a level…' : 'Choose a level';
     this.cards.forEach((c) => (c.disabled = this.spectator));
-    this.hintEl.textContent = this.spectator
+    this.hintEl.textContent = this.ctx.tv ? '' : this.spectator
       ? 'Spectating'
       : 'Press a block on the table, drag it above the bowl and let go to drop it (red = not here, it goes back) · Q / E or mouse wheel turns it by 45° · right-click or X puts it back · drag the background to turn the camera, wheel zooms, right-drag moves (C resets)';
 

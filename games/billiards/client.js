@@ -106,6 +106,25 @@ class BilliardsView {
     this.stick.add(part(new THREE.CylinderGeometry(0.09, 0.17, 9, 8).rotateX(Math.PI / 2), mat('#f2cf6b'), 0, 0, 5.2, 1), part(new THREE.CylinderGeometry(0.095, 0.095, 0.3, 8).rotateX(Math.PI / 2), mat('#3478d4'), 0, 0, 0.75, 1));
     this.stick.visible = false;
     scene.add(this.ghost, this.halo, this.target, this.stick);
+    const held = new Set();
+    const spin = [0, 0];
+    const timer = setInterval(() => {
+      if (ctx.me.slot < 0 || this.s?.ph !== 'aim' || this.s.turn !== ctx.me.slot) return;
+      const d = held.has('d') - held.has('a');
+      if (d) ctx.sendInput({ turn: d * (held.has('fine') ? 0.0025 : 0.03) });
+    }, 33);
+    const keys = (e) => {
+      const k = { KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd', ShiftLeft: 'fine', ShiftRight: 'fine' }[e.code];
+      if (k) { if (e.type === 'keydown') held.add(k); else held.delete(k); }
+      if (ctx.me.slot < 0 || e.type !== 'keydown') return;
+      if (this.s?.sp && !this.s.sp[0] && !this.s.sp[1]) spin.fill(0);
+      const s = { KeyW: [1, 0.2], ArrowUp: [1, 0.2], KeyS: [1, -0.2], ArrowDown: [1, -0.2], KeyZ: [0, -0.2], KeyX: [0, 0.2] }[e.code];
+      if (s) { spin[s[0]] = Math.max(-1, Math.min(1, spin[s[0]] + s[1])); ctx.sendInput({ spin }); e.preventDefault(); }
+      if (e.code === 'KeyM' && !e.repeat) ctx.sendInput({ map: this.s?.mp ? 0 : 1 });
+    };
+    addEventListener('keydown', keys);
+    addEventListener('keyup', keys);
+    this.offKeys = () => { clearInterval(timer); removeEventListener('keydown', keys); removeEventListener('keyup', keys); };
     if (ctx.me.slot >= 0) this.off = controls(this.hud.root, ctx.sendInput, () => this.s?.ph === 'aim' && this.s.turn === ctx.me.slot);
     this.hud.setTitle(this.nine ? 'Nine-ball' : 'Points race', this.nine ? 'Hit the lowest ball first. Pot the 9 to win' : 'Every ball is a point, the gold 9 is three');
     this.hud.banner('Monkey Billiards', this.nine ? 'Pot the 9 to win' : 'Pot the most', '#ffd37a', 2300);
@@ -118,7 +137,7 @@ class BilliardsView {
     this.buffer.push(s);
     for (const e of s.ev) setTimeout(() => !this.gone && this.#event(e, s), 75);
     this.hud.setPlayers(Object.keys(s.sc).map(Number).map((slot) => ({ slot, value: s.sc[slot], on: slot === s.turn && s.ph !== 'over' })));
-    this.hud.setTurn(s.ph === 'aim' ? s.turn : -1, { hint: this.nine ? `aim for the ${s.low}` : 'pull back and let go', power: s.a ? s.a[1] : null, clock: s.tl });
+    this.hud.setTurn(s.ph === 'aim' ? s.turn : -1, { hint: `${this.nine ? `aim for the ${s.low}` : 'aim'}${s.turn === this.ctx.me.slot ? '. A D turn (Shift: fine), W S spin, M map, pull back and let go' : ''}`, power: s.a ? s.a[1] : null, clock: s.tl });
   }
 
   #event([kind, a, b, c], s) {
@@ -198,15 +217,16 @@ class BilliardsView {
     const low = b.low && list.find((l) => l.n === b.low);
     this.target.visible = !!(aiming && low);
     if (this.target.visible) { this.target.position.set(low.x, 0.03, low.z); this.target.scale.setScalar(1 + Math.sin(time * 4) * 0.06); }
-    const show = aiming && b.a;
+    const now = b.a ?? [b.d, 0]; // the direction is always shown
+    const show = aiming;
     this.line.visible = this.ghost.visible = !!show;
     this.line2.visible = false;
     if (show) {
-      this.lastAim = b.a;
+      this.lastAim = now;
       const others = list.filter((l) => l.n);
-      const hit = castShot(cue.x, cue.z, b.a[0], others);
+      const hit = castShot(cue.x, cue.z, now[0], others);
       const set = (m, x, z, ang, len) => { m.position.set(x, 0.035, z); m.rotation.y = -ang - Math.PI / 2; m.scale.z = len; };
-      set(this.line, cue.x, cue.z, b.a[0], Math.max(0.01, Math.hypot(hit.x - cue.x, hit.z - cue.z)));
+      set(this.line, cue.x, cue.z, now[0], Math.max(0.01, Math.hypot(hit.x - cue.x, hit.z - cue.z)));
       this.ghost.position.set(hit.x, 0.04, hit.z);
       if (hit.ball >= 0) {
         const o = others[hit.ball];
@@ -219,22 +239,27 @@ class BilliardsView {
     const since = (performance.now() - (this.struck ?? -1e9)) / 1000;
     this.stick.visible = !!show || (since < 0.35 && !!this.lastAim && !!cue);
     if (this.stick.visible && cue) {
-      const [ang, pow] = show ? b.a : this.lastAim;
+      const [ang, pow] = show ? now : this.lastAim;
       if (show) this.stickAt = [cue.x, cue.z];
       const pull = show ? 0.3 + pow * 2.6 : -0.2;
-      this.stick.position.set(this.stickAt[0] - Math.cos(ang) * pull, 0.85, this.stickAt[1] - Math.sin(ang) * pull);
+      const [side, top] = b.sp ?? [0, 0]; // the cue points at the place where it will hit
+      this.stick.position.set(this.stickAt[0] - Math.cos(ang) * pull - Math.sin(ang) * side * R * 0.6, 0.75 + top * R * 0.55, this.stickAt[1] - Math.sin(ang) * pull + Math.cos(ang) * side * R * 0.6);
       this.stick.rotation.set(0, -ang - Math.PI / 2, 0);
       this.stick.rotateX(-0.09);
     }
-    // the whole table, always from the same place: directions on the phone and on the TV agree
+    // aiming: low, right behind the cue ball. Rolling: higher, from the same side, with the whole table in view. Map: from above.
     const fit = Math.max(1, 1.62 / stage.camera.aspect);
-    stage.glide([0, 22 * fit, 14.6 * fit], [0, 0, 0.75], this.started ? 3 : Infinity, dt);
+    const [dx, dz] = [Math.cos(b.d), Math.sin(b.d)];
+    if (b.mp || b.ph === 'intro' || b.ph === 'over') stage.glide([0, b.mp ? 27 * fit : 22 * fit, b.mp ? 0.6 : 14.6 * fit], [0, 0, b.mp ? 0 : 0.75], this.started ? 4 : Infinity, dt);
+    else if (aiming) stage.glide([cue.x - dx * 9.6, 5.9, cue.z - dz * 9.6], [cue.x + dx * 3.4, 0, cue.z + dz * 3.4], this.started ? 5 : Infinity, dt);
+    else stage.glide([-dx * (13 + 6 * Math.abs(dx)) * fit, 14.5 * fit, -dz * (13 + 6 * Math.abs(dx)) * fit], [dx, 0, dz], 1.8, dt);
     this.started = true;
   }
 
   dispose() {
     this.gone = true;
     this.off?.();
+    this.offKeys?.();
     this.stage.dispose();
     this.hud.dispose();
   }

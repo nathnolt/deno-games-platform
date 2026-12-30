@@ -43,15 +43,16 @@ export function track(root, part, { down, move, up }, max = 1) {
     active.delete(e.pointerId);
     up?.(f, active, e.type === 'pointercancel');
   };
+  // On the window: a finger that slides off, or whose element is taken away, is still followed until it is lifted.
   root.addEventListener('pointerdown', onDown);
-  root.addEventListener('pointermove', onMove);
-  root.addEventListener('pointerup', onUp);
-  root.addEventListener('pointercancel', onUp);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
   return () => {
     root.removeEventListener('pointerdown', onDown);
-    root.removeEventListener('pointermove', onMove);
-    root.removeEventListener('pointerup', onUp);
-    root.removeEventListener('pointercancel', onUp);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
   };
 }
 
@@ -155,19 +156,6 @@ export function button(root, { part = 'all', press, release }) {
   return track(root, part, { down: () => { buzz(12); press(); }, up: () => release?.() }, 3);
 }
 
-/** Relative movement, like a laptop's touchpad. move(dx, dy) in pixels; second(true | false) when another finger joins or leaves. */
-export function touchpad(root, { part = 'all', move, second }) {
-  let main = null;
-  return track(root, part, {
-    down(f, all) { if (!main) main = f; if (all.size === 2) { buzz(12); second?.(true); } },
-    move(f) { if (f === main) move(f.dx, f.dy); },
-    up(f, all) {
-      if (f === main) main = all.values().next().value ?? null;
-      if (all.size === 1) second?.(false);
-    },
-  }, 2);
-}
-
 /** Keeps several of the above and removes them together. */
 export const group = (...offs) => () => offs.forEach((off) => off());
 
@@ -187,13 +175,16 @@ export const icon = {
   down: () => svg('<path d="M3.6 7.5h16.8L12 19.5z"/>'),
   back: () => svg('<path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'),
   turn: () => svg('<rect x="3.5" y="9" width="9" height="12" rx="1.8" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12.5 4.5h3a4.5 4.5 0 0 1 4.5 4.5v3M16.8 9.6l3.2 3.2 3.2-3.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  map: () => svg('<path d="M3.5 6.5 9 4.2l6 2.3 5.5-2.3v13.3L15 19.8l-6-2.3-5.5 2.3zM9 4.2v13.3M15 6.5v13.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>'),
+  spinl: () => svg('<path d="M5 12a7.5 7.5 0 1 0 3-6M8.5 1.8 7.6 6.6l4.8.9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'),
+  spinr: () => svg('<path d="M19 12a7.5 7.5 0 1 1-3-6M15.5 1.8l.9 4.8-4.8.9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'),
   more: () => svg('<path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'),
 };
 export const zone = (cls = '', ...kids) => el('div', { class: `zone ${cls}` }, ...kids);
 
 /** A button to tap or hold. press(), release(cancelled). `flat`: fills its zone instead of being round. */
-export function key(label, { press, release, pic, flat = false }) {
-  const cap = el('div', { class: `cap${flat ? ' flat' : ''}` }, ...(pic ? [icon[pic]()] : []), ...(pic && flat ? [] : [label]));
+export function key(label, { press, release, pic, flat = false, text }) {
+  const cap = el('div', { class: `cap${flat ? ' flat' : ''}` }, ...(pic ? [icon[pic]()] : []), ...(text ? [el('small', {}, text)] : pic && flat ? [] : [label]));
   const root = zone('', cap);
   root.setAttribute('role', 'button');
   root.setAttribute('aria-label', label);
@@ -205,115 +196,133 @@ export function key(label, { press, release, pic, flat = false }) {
 }
 
 /**
- * A direction pad. Tap or hold an arrow, or slide between them. change(x, y): a direction of length 1, or 0, 0.
- * Landing beside the drawing works too: then the centre is where the thumb landed. `four`: no diagonals.
+ * The analog stick: a ring with a knob that follows the thumb. change(x, y), each -1..1, any strength in between; 0, 0 when let go.
+ * A thumb that lands beside the ring moves the ring there, so nobody has to look. `line`: only left and right.
  */
-export function dpad({ change, four = false }) {
-  const arm = (r) => `<g transform="rotate(${r} 50 50)"><path class="arm" d="M37 4h26q4 0 4 4v23L50 48 33 31V8q0-4 4-4z"/><path class="tri" d="M50 12l9 12H41z"/></g>`;
-  const pic = svg([0, 90, 180, 270].map(arm).join(''), '0 0 100 100');
-  const arms = [...pic.querySelectorAll('.arm')]; // up, right, down, left
-  const cross = el('div', { class: 'cross' }, pic);
-  const root = zone('', cross);
-  let was = '0,0';
-  const set = (x, y) => {
-    if (four && (x || y)) [x, y] = Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
-    else if (x || y) { // eight directions feel crisp; a tap on an arrow is exactly that direction
-      const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * (Math.PI / 4);
-      [x, y] = [Math.round(Math.cos(a) * 100) / 100, Math.round(Math.sin(a) * 100) / 100];
-    }
-    const k = `${x},${y}`;
-    if (k === was) return;
-    was = k;
-    if (x || y) buzz(8);
-    [y < -0.5, x > 0.5, y > 0.5, x < -0.5].forEach((on, i) => arms[i].classList.toggle('on', on));
-    change(x, y);
-  };
-  const at = (f) => {
-    const x = f.x - f.cx;
-    const y = f.y - f.cy;
+export function analog({ change, line = false, label = 'Move' }) {
+  const knob = el('div', { class: 'knob' });
+  const ring = el('div', { class: `ring stick${line ? ' line' : ''}` }, knob);
+  const root = zone('analog', ring);
+  root.setAttribute('role', 'slider');
+  root.setAttribute('aria-label', label);
+  const send = throttle((v) => change(...v), 30);
+  const DEAD = 0.13;
+  let edge = false;
+  const move = (f) => {
+    let x = f.x - f.cx;
+    let y = line ? 0 : f.y - f.cy;
     const d = Math.hypot(x, y);
-    if (d > f.reach) { f.cx += x * (1 - f.reach / d); f.cy += y * (1 - f.reach / d); } // sliding far drags the centre along
-    set(...(d < 14 ? [0, 0] : [x / d, y / d]));
+    if (d > f.reach * 1.35) { // the ring comes along: turning round never needs a long way back
+      const k = 1 - (f.reach * 1.35) / d;
+      f.cx += x * k;
+      f.cy += y * k;
+      x -= x * k;
+      y -= y * k;
+    }
+    const n = Math.min(1, Math.hypot(x, y) / f.reach);
+    const a = Math.atan2(y, x);
+    if (n === 1 !== edge) { edge = n === 1; if (edge) buzz(6); }
+    knob.style.transform = `translate(${Math.cos(a) * n * f.reach}px, ${Math.sin(a) * n * f.reach}px)`;
+    const v = n < DEAD ? 0 : (n - DEAD) / (1 - DEAD);
+    send([Math.round(Math.cos(a) * v * 100) / 100, Math.round(Math.sin(a) * v * 100) / 100]);
   };
   const off = track(root, 'all', {
     down(f) {
-      const r = cross.getBoundingClientRect();
-      const [cx, cy] = place(r.left + r.width / 2, r.top + r.height / 2);
-      const on = Math.hypot(f.x - cx, f.y - cy) < r.width * 0.62;
-      [f.cx, f.cy] = on ? [cx, cy] : [f.x, f.y];
-      f.reach = on ? r.width * 0.5 : 50;
-      at(f);
+      const b = ring.getBoundingClientRect();
+      const [cx, cy] = place(b.left + b.width / 2, b.top + b.height / 2);
+      const size = Math.min(b.width, b.height) || 120;
+      f.reach = (line ? Math.max(b.width, b.height) : size) * 0.33;
+      [f.cx, f.cy] = Math.hypot(f.x - cx, f.y - cy) < Math.max(b.width, b.height) * 0.6 ? [cx, cy] : [f.x, f.y];
+      if (f.cx !== cx || f.cy !== cy) ring.style.transform = `translate(${f.cx - cx}px, ${f.cy - cy}px)`;
+      ring.classList.add('on');
+      move(f);
     },
-    move: at,
-    up: () => set(0, 0),
-  });
-  return { root, off };
-}
-
-/** Pull back and let go, with a drawn ring and a knob that follows the thumb. Options as in sling(). */
-export function pullPad(tip, opts) {
-  const knob = el('div', { class: 'knob' });
-  const ring = el('div', { class: 'ring' }, knob);
-  const root = zone('aim', el('div', { class: 'tip' }, tip), ring);
-  const off = sling(root, {
-    ...opts,
-    show(x, y) {
-      ring.classList.toggle('on', x !== null && (x || y));
-      knob.style.transform = x === null ? '' : `translate(${x}px, ${y}px)`;
+    move,
+    up() {
+      send.cancel();
+      edge = false;
+      knob.style.transform = ring.style.transform = '';
+      ring.classList.remove('on');
+      change(0, 0);
     },
   });
   return { root, off };
 }
 
-/**
- * Everything for a game with aimed shots. Two ways that work together:
- *   pull back on the ring and let go, or
- *   tap / hold the arrows to turn, hold the big button until the power is right, and let go.
- * send({ aim: [angle, power] | null }) and send({ shoot: [angle, power] }).
- *   angle(vx, vy)   turns a direction on the phone into the game's angle
- *   face()          the angle to start from when nothing has been aimed yet
- *   step, rate      radians per tap, and per second while an arrow is held
- *   limit           largest angle to either side (optional)
- *   steer(v)        optional: while rolling() the arrows steer (-1, 0, 1) instead
- */
-export function shotPad(root, { send, enabled, angle, face = () => 0, step = 0.03, rate = 0.9, limit = Infinity, steer, rolling = () => false, verb = 'Hold to hit', extra }) {
-  const r = (v) => Math.round(v * 1000) / 1000;
-  let aimed = null;
+/** A lever that stays where it is put: tap or slide. change(0..1), bottom = 0. */
+export function lever({ change, label = 'Speed', steps = 40 }) {
+  const fill = el('div', { class: 'fill' });
+  const grip = el('div', { class: 'grip' }, el('b', {}, '0'));
+  const slot = el('div', { class: 'slot' }, fill, grip);
+  const root = zone('lever', slot);
+  root.setAttribute('role', 'slider');
+  root.setAttribute('aria-label', label);
+  const send = throttle(change, 30);
+  let v = -1;
+  const show = (n) => {
+    v = n;
+    fill.style.height = `${n * 100}%`;
+    grip.style.bottom = `${n * 100}%`;
+    grip.firstChild.textContent = String(Math.round(n * 100));
+    root.setAttribute('aria-valuenow', String(Math.round(n * 100)));
+  };
+  const at = (f) => {
+    const b = slot.getBoundingClientRect();
+    const [, y1] = place(b.left, b.top);
+    const [, y2] = place(b.right, b.bottom);
+    const [top, end] = [Math.min(y1, y2), Math.max(y1, y2)];
+    const n = Math.round(Math.max(0, Math.min(1, (end - f.y) / (end - top))) * steps) / steps;
+    if (n === v) return;
+    if (n === 0 || n === 1 || Math.floor(n * 10) !== Math.floor(v * 10)) buzz(6);
+    show(n);
+    send(n);
+  };
+  const off = track(root, 'all', { down: at, move: at });
+  show(0);
+  return { root, off, set(n) { show(n); send(n); } };
+}
+
+/** Two arrows that turn or move something: a tap is one step, holding goes on, slowly at first. add(amount), enabled(). */
+export function arrows({ add, enabled = () => true, step, rate, names = ['Left', 'Right'], pics = ['left', 'right'], text }) {
   let timer = 0;
-  const SHOWN = 0.4; // the length of the aiming line while only turning
-  const now = () => aimed ?? face();
   const stop = () => { clearInterval(timer); timer = 0; };
-  const turn = (d) => { aimed = r(Math.max(-limit, Math.min(limit, now() + d))); send({ aim: [aimed, SHOWN] }); };
-  const arrow = (dir) => key(dir < 0 ? 'Left' : 'Right', {
-    pic: dir < 0 ? 'left' : 'right', flat: true,
+  const one = (dir) => key(names[dir < 0 ? 0 : 1], {
+    pic: pics[dir < 0 ? 0 : 1], flat: true, text,
     press() {
-      if (rolling()) return steer?.(dir);
-      if (!enabled()) return;
-      turn(dir * step);
       stop();
+      if (!enabled()) return;
+      add(dir * step);
       const t0 = performance.now();
       timer = setInterval(() => {
         const t = performance.now() - t0;
         if (!enabled()) return stop();
-        if (t > 260) turn(dir * rate * 0.04 * Math.min(2, 0.5 + t / 1200)); // slowly at first, then quicker
+        if (t > 260) add(dir * rate * 0.04 * Math.min(2, 0.5 + t / 1200));
       }, 40);
     },
-    release() { stop(); if (rolling()) steer?.(0); },
+    release: stop,
   });
-  let power = 0;
+  return { l: one(-1), r: one(1), stop };
+}
+
+/** Hold for power, let go to shoot. show(power) while holding, shoot(power). The power goes up and down again. */
+export function hitter(verb, { enabled, show, shoot, time = 1300 }) {
+  let timer = 0;
   let since = 0;
-  const hit = key(verb, {
+  let power = 0;
+  const r = (v) => Math.max(0.05, Math.round(v * 1000) / 1000);
+  const stop = () => { clearInterval(timer); timer = 0; };
+  const k = key(verb, {
     flat: true,
     press() {
-      if (!enabled()) return;
       stop();
+      if (!enabled()) return;
       since = performance.now();
       power = 0;
       timer = setInterval(() => {
         if (!enabled()) { since = 0; return stop(); }
-        const p = ((performance.now() - since) / 1300) % 2; // up and down again
+        const p = ((performance.now() - since) / time) % 2;
         power = p < 1 ? p : 2 - p;
-        send({ aim: [now(), Math.max(0.05, r(power))] });
+        show(r(power));
       }, 33);
     },
     release(cancelled) {
@@ -321,26 +330,59 @@ export function shotPad(root, { send, enabled, angle, face = () => 0, step = 0.0
       if (!since) return;
       const quick = performance.now() - since < 140;
       since = 0;
-      if (cancelled || quick || !enabled()) return void (enabled() && send({ aim: [now(), SHOWN] })); // a slip of the thumb is not a shot
+      if (cancelled || quick || !enabled()) return void (enabled() && show(null)); // a slip of the thumb is not a shot
       buzz(25);
-      send({ shoot: [now(), Math.max(0.05, r(power))] });
+      shoot(r(power));
     },
   });
-  const pull = pullPad('Pull back and let go', {
-    enabled,
-    aim(x, y, p) { if (x === null) return send({ aim: null }); aimed = r(angle(x, y)); send({ aim: [aimed, r(p)] }); },
-    shoot(x, y, p) { aimed = r(angle(x, y)); send({ shoot: [aimed, r(p)] }); },
-  });
-  const [l, rt] = [arrow(-1), arrow(1)];
-  root.classList.add('shot');
-  root.append(pull.root, el('div', { class: 'row' }, l.root, hit.root, rt.root));
-  const offs = [pull.off, l.off, hit.off, rt.off, extra?.(pull.root) ?? (() => {})];
-  return { newTurn() { stop(); since = 0; aimed = null; }, off() { stop(); offs.forEach((f) => f()); root.classList.remove('shot'); root.replaceChildren(); } };
+  return Object.assign(k, { stop() { stop(); since = 0; } });
 }
 
-/** For pads made of keys and zones: puts them in the surface, and takes them away again. */
-export function layout(root, cls, kids, offs) {
-  root.classList.add(...cls.split(' ').filter(Boolean));
-  root.append(...kids);
-  return () => { offs.forEach((f) => f()); root.classList.remove(...cls.split(' ').filter(Boolean)); root.replaceChildren(); };
+/** The cue ball seen from behind, with a dot to move: where the cue hits it. change(x, y): right and up, -1..1. A tap near the middle is the middle. */
+export function spot({ change, enabled = () => true, label }) {
+  const dot = el('div', { class: 'dot' });
+  const ball = el('div', { class: 'cueball' }, dot);
+  const root = zone('spot', ball, el('div', { class: 'tip' }, 'Hit here'));
+  root.setAttribute('role', 'slider');
+  root.setAttribute('aria-label', label);
+  const send = throttle((v) => change(...v), 40);
+  const show = (x, y) => { dot.style.left = `${50 + x * 36}%`; dot.style.top = `${50 - y * 36}%`; };
+  const at = (f) => {
+    if (!enabled()) return;
+    const b = ball.getBoundingClientRect();
+    const [cx, cy] = place(b.left + b.width / 2, b.top + b.height / 2);
+    let x = (f.x - cx) / (b.width * 0.36);
+    let y = (cy - f.y) / (b.width * 0.36);
+    const n = Math.hypot(x, y);
+    if (n > 1) { x /= n; y /= n; }
+    if (n < 0.22) x = y = 0;
+    show(x, y);
+    send([Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  };
+  show(0, 0);
+  return { root, off: track(root, 'all', { down(f) { buzz(8); at(f); }, move: at }), reset() { show(0, 0); } };
+}
+
+/**
+ * The one arrangement every game uses: what moves or aims is on the left, what acts is on the right.
+ *   tl | tl1 tl2    small buttons at the top left       tr | tr1 tr2    small ones at the top right
+ *   l  r  | left    two arrows, or one stick            m | m1 m2       the main button, or two
+ *   i               in the middle: a picture, a power-up
+ * set({ l: key, r: key, m: key, ... }) shows those; the same place is always the same size, so thumbs learn it.
+ */
+export function desk(root, all) {
+  root.classList.add('desk');
+  let now = {};
+  return {
+    set(next) {
+      const keys = Object.entries(next).filter(([, k]) => k);
+      if (keys.length === Object.keys(now).length && keys.every(([c, k]) => now[c] === k)) return;
+      now = Object.fromEntries(keys);
+      for (const [c, k] of keys) k.root.className = `${k.root.className.replace(/ ?\bat-\w+/g, '')} at-${c}`;
+      const roots = keys.map(([, k]) => k.root);
+      for (const c of [...root.children]) if (!roots.includes(c) && !c.classList.contains('picker')) c.remove();
+      for (const e of roots) if (!e.isConnected) root.append(e);
+    },
+    off() { all.forEach((k) => { k.stop?.(); k.off?.(); }); root.classList.remove('desk'); root.replaceChildren(); },
+  };
 }

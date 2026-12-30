@@ -11,6 +11,7 @@ const PADS = {
   golf: () => import('/games/golf/pad.js'),
   bowling: () => import('/games/bowling/pad.js'),
   billiards: () => import('/games/billiards/pad.js'),
+  balance: () => import('/games/balance/pad.js'),
   bombers: () => import('/games/bombers/pad.js'),
   warlords: () => import('/games/warlords/pad.js'),
   dotfield: () => import('/games/dotfield/pad.js'),
@@ -40,7 +41,7 @@ class Phone {
     this.body = el('div', { class: 'body' });
     root.append(
       el('header', { class: 'bar' },
-        el('button', { class: 'press', onclick: () => this.back() }, icon.back(), 'Back'),
+        el('button', { class: 'press', onclick: () => this.back() }, icon.back(), this.backText = el('span', {}, 'Back')),
         this.status,
         el('div', { class: 'tools' },
           el('button', { class: 'press turnbtn', 'aria-label': 'Turn the controls', onclick: () => { buzz(10); this.#prefer('hold', this.wide ? 'tall' : 'wide'); } }, icon.turn()),
@@ -49,6 +50,8 @@ class Phone {
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault()); // iPhone: no pinch zoom
     document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('.scroll, .sheet, .enter, .picker')) e.preventDefault(); }, { passive: false });
+    // Controls only: iPhones would otherwise take a long press for selecting text and end the touch while the thumb is still down.
+    document.addEventListener('touchstart', (e) => { if (e.target.closest?.('.surface') && !e.target.closest('button')) e.preventDefault(); }, { passive: false });
     root.addEventListener('pointerdown', () => this.#stayAwake());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.#stayAwake(); });
     // The phone's own way back: one spare entry in the history is used up by it, and put back at once.
@@ -89,6 +92,7 @@ class Phone {
     c.toggle('ccw', hold.turn === -90);
     c.toggle('lefty', mem.get('hand') === 'left');
     c.toggle('playing', playing);
+    this.backText.textContent = playing ? 'Exit' : 'Back'; // in a game, Back is a button of the controls
   }
 
   #enter(code, pc, error = '') {

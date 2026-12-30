@@ -90,8 +90,13 @@ class Minigames {
       if (this.finished) return;
       if (this.phase !== 'play') {
         this.timer -= dt;
+        if (this.phase === 'intro' && this.arena.warm) { // a harmless rehearsal
+          this.acc += dt;
+          this.fallen = [];
+          while (this.acc >= STEP) { this.acc -= STEP; this.arena.step(this.g, STEP); for (const p of this.g.players) this.#move(p, STEP); }
+        }
         if (this.timer > 0) return;
-        if (this.phase === 'intro') { this.phase = 'play'; for (const p of this.g.players) { p.act = false; } }
+        if (this.phase === 'intro') { this.phase = 'play'; this.g.playing = true; for (const p of this.g.players) { p.act = false; } }
         else if (this.round >= this.s.rounds) this.#finish();
         else this.#nextRound();
         return;
@@ -240,7 +245,7 @@ class Minigames {
   padState(id) {
     const p = this.players.find((q) => q.id === id);
     if (!p) return { watching: true };
-    return { g: this.id, out: !!p.out && this.phase === 'play', play: this.phase === 'play' };
+    return { g: this.id, out: !!p.out && this.phase === 'play', play: this.phase === 'play', ghost: this.g.w?.ghost > 0 };
   }
 }
 

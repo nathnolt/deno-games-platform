@@ -1,5 +1,5 @@
 import { groupBy } from '../../shared/ranking.js';
-import { MAX_ANGLE, PINS, freshRack, meta, scoreSheet } from './shared.js';
+import { MAX_ANGLE, MAX_X, PINS, freshRack, meta, scoreSheet } from './shared.js';
 import { STEP, newBall, newPin, quiet, stepLane, throwBall } from './physics.js';
 
 const SKILL = { easy: 0.06, normal: 0.028, hard: 0.012 };
@@ -37,6 +37,7 @@ class Bowling {
     if (freshRack(l.rolls, this.frames)) l.pins = PINS.map((_, i) => newPin(i));
     else for (const p of l.pins) if (p.fall) p.gone = true;
     l.ball = newBall();
+    l.ball.x = (l.x ?? 0) * MAX_X; // where you stood last time
     l.aim = null;
     l.steer = 0;
     l.state = scoreSheet(l.rolls, this.frames).done ? 'done' : 'aim';
@@ -49,6 +50,7 @@ class Bowling {
     const l = this.#mine(id);
     if (!l || !data || typeof data !== 'object') return;
     if (finite(data.steer)) l.steer = clamp(data.steer, -1, 1);
+    if (finite(data.place) && l.state === 'aim') { l.x = clamp(data.place, -1, 1); l.ball.x = l.x * MAX_X; l.aim = null; }
     if (data.aim === null) l.aim = null;
     const pair = data.shoot ?? data.aim;
     if (l.state !== 'aim' || this.phase !== 'play' || !Array.isArray(pair) || !finite(pair[0]) || !finite(pair[1])) return;
@@ -129,7 +131,7 @@ class Bowling {
         const front = up.reduce((a, b) => (b.z > a.z ? b : a));
         const pocket = up.length === 10 ? (Math.random() < 0.5 ? 0.3 : -0.3) : (Math.random() - 0.5) * 0.3;
         const err = (Math.random() + Math.random() - 1) * (SKILL[this.s.botSkill] ?? SKILL.normal);
-        this.#throw(l, clamp(Math.atan2(front.x + pocket, 0.9 - front.z) + err, -MAX_ANGLE, MAX_ANGLE), 0.55 + Math.random() * 0.4);
+        this.#throw(l, clamp(Math.atan2(front.x + pocket - l.ball.x, 0.9 - front.z) + err, -MAX_ANGLE, MAX_ANGLE), 0.55 + Math.random() * 0.4);
       } else if (l.timer <= 0) this.#throw(l, l.aim?.[0] ?? 0, Math.max(0.35, l.aim?.[1] ?? 0)); // out of time: it goes as it is
     } else if (l.state === 'roll') {
       if (quiet(l.ball, l.pins) || l.timer <= 0) this.#count(l);
@@ -188,7 +190,7 @@ class Bowling {
 
   padState(id) {
     const l = this.#mine(id);
-    return { can: this.phase === 'play' && l?.state === 'aim', roll: l?.state === 'roll' };
+    return { can: this.phase === 'play' && l?.state === 'aim', roll: l?.state === 'roll', x: l?.x ?? 0, n: l?.rolls.length ?? 0 };
   }
 }
 

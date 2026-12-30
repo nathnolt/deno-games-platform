@@ -35,4 +35,18 @@ export function drawItem(g, id, x, y, s) {
   }
   g.restore();
 }
+/** A club: the head shows how high it hits. */
+export function clubPicture(loft, size = 144) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.scale(size / 24, size / 24);
+  g.lineCap = 'round';
+  g.strokeStyle = '#14201f'; g.lineWidth = 2; g.beginPath(); g.moveTo(16.5, 2); g.lineTo(10, 19); g.stroke();
+  g.strokeStyle = '#ff5a4f'; g.lineWidth = 2.8; g.beginPath(); g.moveTo(16.5, 2); g.lineTo(14.8, 6.5); g.stroke();
+  g.save(); g.translate(9, 20); g.rotate(-loft * 0.7); g.fillStyle = '#14201f'; g.beginPath(); g.roundRect(-5, -2, 7.5, 4, 1.6); g.fill(); g.restore();
+  g.setLineDash([1.6, 1.6]); g.strokeStyle = '#fff'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(12, 21); g.quadraticCurveTo(17, 21 - loft * 24, 23, 21 - loft * 6); g.stroke();
+  g.setLineDash([]); g.fillStyle = '#fff'; g.beginPath(); g.arc(6, 20.6, 0.1, 0, 7); g.fill();
+  return c;
+}
 export const itemPicture = (id, size = 72) => { const c = document.createElement('canvas'); c.width = c.height = size; drawItem(c.getContext('2d'), id, size / 2, size / 2, size * 0.42); return c; };

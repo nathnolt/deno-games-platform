@@ -12,6 +12,7 @@ const LOAD = {
   golf: () => import('/games/golf/client.js'),
   bowling: () => import('/games/bowling/client.js'),
   billiards: () => import('/games/billiards/client.js'),
+  balance: () => import('/games/balance/client.js'),
   bombers: () => import('/games/bombers/client.js'),
   warlords: () => import('/games/warlords/client.js'),
   dotfield: () => import('/games/dotfield/client.js'),
@@ -131,6 +132,7 @@ class Tv {
     if (this.ticket !== ticket) return; // something else started in the meantime
     const game = Object.values(mod).find((g) => g?.mount && g.meta);
     this.view = game.mount({
+      tv: true,
       container: host,
       me: { id: this.id, slot: room.players.find((p) => p.id === this.id)?.slot ?? -1 },
       room,

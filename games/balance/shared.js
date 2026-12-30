@@ -70,12 +70,13 @@ export const isPlayerColor = (c) => typeof c === 'string' && PLAYER_COLORS.some(
 export const meta = {
   id: 'balance',
   name: 'Balance',
-  description: 'Stack the blocks without letting anything fall. Join or leave whenever you like; everybody can pick levels (1-4 players).',
+  description: 'Stack the blocks without letting anything fall. Join or leave whenever you like; everybody can pick levels (1-8 players).',
   minPlayers: 1,
   dropIn: true, // no setup page: people join and leave while the game runs, and nobody is in charge
-  maxPlayers: 4, // up to four people work on the same tower; one person is also a normal single-player game
-  seatNames: ['Red', 'Blue', 'Green', 'Yellow'],
-  seatColors: ['#ef4444', '#3b82f6', '#22c55e', '#eab308'],
+  maxPlayers: 8, // up to eight people work on the same tower; one person is also a normal single-player game
+  seatNames: ['Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Cyan', 'Orange', 'Pink'],
+  seatColors: ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#8b5cf6', '#06b6d4', '#f97316', '#d946ef'],
+  phone: { how: 'Choose a level on a phone. Left: the stick moves your hand, down to the table for a block. Right: hold on to a block and let it go again, and turn it.' },
   tickRate: 30, // snapshots per second; the physics runs on its own fixed (finer) step inside the server
   settings: [],
 };

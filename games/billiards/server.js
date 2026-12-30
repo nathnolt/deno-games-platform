@@ -9,13 +9,21 @@ const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
 export function stepTable(balls, ev) {
   for (const b of balls) {
-    if (b.out || (!b.vx && !b.vz)) continue;
+    if (b.out || (!b.vx && !b.vz && !b.roll)) continue;
+    if (b.roll) { // follow or draw: what the spin of the cue ball still adds after a hit
+      b.vx += b.roll[0] * 5 * STEP;
+      b.vz += b.roll[1] * 5 * STEP;
+      b.roll[0] *= 1 - 5 * STEP;
+      b.roll[1] *= 1 - 5 * STEP;
+      if (Math.hypot(...b.roll) < 0.1) b.roll = null;
+    }
     b.x += b.vx * STEP;
     b.z += b.vz * STEP;
     const v = Math.hypot(b.vx, b.vz);
-    const k = Math.max(0, v - (2.6 + 0.22 * v) * STEP) / v;
-    b.vx = v < 0.06 ? 0 : b.vx * k;
-    b.vz = v < 0.06 ? 0 : b.vz * k;
+    const k = v ? Math.max(0, v - (2.6 + 0.22 * v) * STEP) / v : 0;
+    const stop = v < 0.06 && !b.roll; // with spin left it only pauses, before it comes back
+    b.vx = stop ? 0 : b.vx * k;
+    b.vz = stop ? 0 : b.vz * k;
     let mouth = false;
     for (const [px, pz] of POCKETS) {
       const d = Math.hypot(b.x - px, b.z - pz);
@@ -33,7 +41,11 @@ export function stepTable(balls, ev) {
       const s = Math.sign(b[axis]);
       b[axis] = s * (lim - R);
       const vk = axis === 'x' ? 'vx' : 'vz';
-      if (b[vk] * s > 0) { ev('rail', b, null, Math.abs(b[vk]) / 25); b[vk] *= -0.8; }
+      if (b[vk] * s > 0) { 
+        ev('rail', b, null, Math.abs(b[vk]) / 25);
+        if (b.side) { b[axis === 'x' ? 'vz' : 'vx'] += (axis === 'x' ? s : -s) * b.side * Math.abs(b[vk]) * 0.55; b.side *= 0.5; } // side spin: comes off the cushion at another angle
+        b[vk] *= -0.8;
+      }
     };
     hit('x', W);
     hit('z', D);
@@ -54,6 +66,7 @@ export function stepTable(balls, ev) {
     b.x += nx * push; b.z += nz * push;
     const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
     if (vn >= 0) continue;
+    if (a.top) { const v = Math.hypot(a.vx, a.vz); a.roll = [(a.vx / v) * a.top * v * 0.75, (a.vz / v) * a.top * v * 0.75]; a.top = 0; } // (the cue ball is always the first of a pair)
     const imp = -vn * 0.97;
     a.vx -= imp * nx; a.vz -= imp * nz;
     b.vx += imp * nx; b.vz += imp * nz;
@@ -74,6 +87,9 @@ class Billiards {
     this.turn = null;
     this.turns = 0;
     this.winner = -1;
+    this.dir = 0;
+    this.spin = [0, 0];
+    this.map = false;
     this.phase = 'intro';
     this.timer = 2.5;
     this.acc = 0;
@@ -109,6 +125,9 @@ class Billiards {
     this.phase = 'aim';
     this.timer = this.s.shotTime;
     this.aim = null;
+    this.spin = [0, 0]; // where the cue hits the ball: [right, up], -1..1
+    this.map = false;
+    this.dir = this.#face();
     this.plan = null;
     this.think = 1.1 + Math.random();
     this.events.push(['turn', this.turn.slot]);
@@ -123,17 +142,20 @@ class Billiards {
         break;
       }
     }
-    Object.assign(b, { x, z, vx: 0, vz: 0, out: false });
+    Object.assign(b, { x, z, vx: 0, vz: 0, out: false, roll: null });
   }
 
   // ── GameInstance ──
-  /** Angles are directions on the TV: 0 = right, pi/2 = towards the viewer. */
+  /** aim / shoot: [angle, power], the angle seen from behind the cue ball: 0 = straight on. turn: turns that direction (and the camera). */
   onInput(id, data) {
     if (this.phase !== 'aim' || this.turn?.id !== id || !data || typeof data !== 'object') return;
+    if (finite(data.turn)) { this.dir = (this.dir + Math.max(-0.5, Math.min(0.5, data.turn))) % (Math.PI * 2); this.aim = null; }
+    if (Array.isArray(data.spin) && finite(data.spin[0]) && finite(data.spin[1])) { const n = Math.max(1, Math.hypot(...data.spin)); this.spin = [round2(data.spin[0] / n), round2(data.spin[1] / n)]; }
+    if (data.map === 1 || data.map === 0) this.map = data.map === 1;
     if (data.aim === null) this.aim = null;
     const pair = data.shoot ?? data.aim;
     if (!Array.isArray(pair) || !finite(pair[0]) || !finite(pair[1])) return;
-    const angle = pair[0] % (Math.PI * 2);
+    const angle = (this.dir + pair[0]) % (Math.PI * 2);
     const power = Math.max(0, Math.min(1, pair[1]));
     if (data.shoot) this.#shoot(angle, power);
     else this.aim = [Math.round(angle * 1000) / 1000, round2(power)];
@@ -156,6 +178,11 @@ class Billiards {
     this.aim = null;
     this.cue.vx = Math.cos(angle) * power * MAX_SPEED;
     this.cue.vz = Math.sin(angle) * power * MAX_SPEED;
+    this.cue.side = this.spin[0];
+    this.cue.top = this.spin[1];
+    this.cue.roll = null;
+    this.dir = angle;
+    this.map = false;
     this.phase = 'roll';
     this.timer = 15;
     this.events.push(['hit', this.turn.slot, round2(power)]);
@@ -179,8 +206,8 @@ class Billiards {
           this.acc -= STEP;
           stepTable(this.balls, this.#ev);
         }
-        if (this.timer <= 0) for (const b of this.balls) b.vx = b.vz = 0;
-        if (this.balls.every((b) => b.out || (!b.vx && !b.vz))) this.#judge();
+        if (this.timer <= 0) for (const b of this.balls) { b.vx = b.vz = 0; b.roll = null; }
+        if (this.balls.every((b) => b.out || (!b.vx && !b.vz && !b.roll))) this.#judge();
         return;
       }
       if (this.phase === 'aim' && this.turn.bot) this.#botThink(dt);
@@ -246,7 +273,8 @@ class Billiards {
     this.plan ??= this.#findShot();
     this.think -= dt;
     const k = Math.max(0, Math.min(1, 1 - this.think / 0.9));
-    this.aim = k > 0.05 ? [round2(this.plan.angle), round2(this.plan.power * k)] : null;
+    this.dir += Math.atan2(Math.sin(this.plan.angle - this.dir), Math.cos(this.plan.angle - this.dir)) * Math.min(1, dt * 5);
+    this.aim = k > 0.3 ? [Math.round(this.plan.angle * 1000) / 1000, round2(this.plan.power * k)] : null;
     if (this.think > -0.4) return;
     const err = (Math.random() + Math.random() - 1) * (SKILL[this.s.botSkill] ?? SKILL.normal);
     this.#shoot(this.plan.angle + err, this.plan.power);
@@ -281,7 +309,7 @@ class Billiards {
     const ev = this.events; // each event goes out exactly once, also those caused by an input between two updates
     this.events = [];
     return {
-      ph: this.phase, turn: this.turn?.slot ?? -1, tl: Math.max(0, Math.ceil(this.timer)), a: this.aim, low: this.nine ? this.#lowest : 0,
+      ph: this.phase, turn: this.turn?.slot ?? -1, tl: Math.max(0, Math.ceil(this.timer)), a: this.aim, d: Math.round(this.dir * 1000) / 1000, sp: this.spin, mp: this.map && this.phase === 'aim' ? 1 : 0, low: this.nine ? this.#lowest : 0,
       b: this.balls.filter((b) => !b.out).map((b) => [b.n, round2(b.x), round2(b.z)]),
       sc: Object.fromEntries(this.players.filter((p) => !p.left).map((p) => [p.slot, p.score])),
       bots: this.players.filter((p) => p.bot).map((p) => p.slot), w: this.winner, ev,
@@ -289,13 +317,16 @@ class Billiards {
   }
 
   padState(id) {
-    const can = this.phase === 'aim' && this.turn?.id === id;
-    if (!can) return { can };
-    // Where the arrows start turning from: the ball that has to be hit, or the nearest one.
+    return { can: this.phase === 'aim' && this.turn?.id === id };
+  }
+
+  /** Where a turn starts looking: at the ball that has to be hit, or the nearest one. */
+  #face() {
     const c = this.cue;
     const on = this.balls.filter((b) => b.n && !b.out && (!this.nine || b.n === this.#lowest));
+    if (!on.length) return this.dir;
     const t = on.reduce((m, b) => (Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(m.x - c.x, m.z - c.z) ? b : m));
-    return { can, face: Math.round(Math.atan2(t.z - c.z, t.x - c.x) * 1000) / 1000 };
+    return Math.atan2(t.z - c.z, t.x - c.x);
   }
 }
 

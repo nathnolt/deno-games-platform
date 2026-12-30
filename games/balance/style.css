@@ -351,3 +351,8 @@ button.bb-card:disabled { opacity: .6; cursor: default; }
 .bb-st-pick-item small { color: #94a3b8; font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bb-st-pick .bb-st-seg { margin: 0 0 .6rem; align-self: flex-start; }
 .bb-st-pick-grid { grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); }
+
+/* TV mode: read from the sofa, and nothing to click on */
+.bb-tv .bb-hud, .bb-tv .bb-result { zoom: 1.9; }
+.bb-tv .bb-menu { zoom: 1.25; }
+.bb-tv .bb-hud-btns, .bb-tv .bb-result-btns { display: none; }

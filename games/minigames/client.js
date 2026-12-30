@@ -88,7 +88,7 @@ class MinigamesView {
 
   #event(e) {
     const { hud, stage } = this;
-    this.props.event?.(e, { hud, at: this.#at });
+    this.props.event?.(e, { hud, stage, at: this.#at });
     const p = this.#at(e[1]);
     if (e[0] === 'jump') play('jump');
     if (e[0] === 'home') { play('cup'); if (p) stage.burst(p.x, 1.4, p.z, [hud.color(e[1]), '#ffd23f', '#fff'], 26, 9); }

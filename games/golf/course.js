@@ -213,11 +213,26 @@ export const isLava = (hole, x, z) => zoneAt(hole, x, z)?.type === 'lava';
 export const teeBall = (hole) => makeBall(hole, hole.tee[0], hole.tee[1]);
 export const makeBall = (hole, x, z) => ({ x, z, y: (floorAt(hole, x, z) ?? 0) + R, vx: 0, vy: 0, vz: 0, still: 0, moving: false });
 
-export function shoot(ball, angle, power) {
-  const v = MAX_SPEED * power;
+/** loft in radians: how steeply the ball leaves; v: how hard this club hits compared with the putter. */
+export const CLUBS = [
+  { id: 'putter', name: 'Putter', tip: 'Rolls all the way', loft: 0, v: 1 },
+  { id: 'driver', name: 'Driver', tip: 'Low and very far', loft: 0.19, v: 1.32 },
+  { id: 'iron', name: 'Iron', tip: 'Over walls and gaps', loft: 0.55, v: 0.86 },
+  { id: 'wedge', name: 'Wedge', tip: 'High and short', loft: 0.98, v: 0.72 },
+];
+/** Speed of a shot: [forwards, upwards]. In low gravity the lofted clubs hit more softly, so they reach about as far everywhere. */
+export function launch(power, club = 0, g = 20) {
+  const c = CLUBS[club] ?? CLUBS[0];
+  const v = MAX_SPEED * power * c.v * (c.loft ? Math.sqrt(g / 20) : 1);
+  return [v * Math.cos(c.loft), v * Math.sin(c.loft)];
+}
+
+export function shoot(ball, angle, power, club = 0, g = 20) {
+  const [v, up] = launch(power, club, g);
   ball.vx = Math.cos(angle) * v;
   ball.vz = Math.sin(angle) * v;
-  ball.vy = 0;
+  ball.vy = up;
+  if (up) ball.y += 0.05;
   ball.still = 0;
   ball.moving = true;
 }
@@ -457,9 +472,9 @@ export function facing(hole, x, z) {
 }
 
 /** Plays a shot in a copy of the world. Lower is better; 0 = in the cup. */
-export function rateShot(hole, ball, angle, power, t) {
+export function rateShot(hole, ball, angle, power, t, club = 0) {
   const b = { ...ball };
-  shoot(b, angle, power);
+  shoot(b, angle, power, club, worldOf(hole).g);
   for (let i = 0; i < 240 * 9 && b.moving; i++) {
     const r = stepBall(hole, b, t + i * STEP);
     if (r === 'cup') return 0;

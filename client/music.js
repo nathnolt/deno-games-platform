@@ -4,7 +4,7 @@ import { audio } from './sfx.js';
 const LOOPS = { lounge: 85.9701, business: 78.3673, stroll: 97.6271, groove: 108.6792, chalk: 96, caper: 86.2921, slotcar: 88.6154 };
 const PAD = 0.25; // the files start this much before the loop, and end this much after it
 /** Which piece belongs to which game. */
-export const TRACK = { menu: 'lounge', minigames: 'business', bombers: 'business', golf: 'stroll', bowling: 'groove', warlords: 'groove', billiards: 'chalk', mortars: 'caper', racing: 'slotcar' };
+export const TRACK = { menu: 'lounge', minigames: 'business', bombers: 'business', golf: 'stroll', bowling: 'groove', warlords: 'groove', billiards: 'chalk', mortars: 'caper', racing: 'slotcar', balance: 'lounge' };
 export const LEVELS = ['Off', 'Soft', 'Normal', 'Loud'];
 const GAIN = [0, 0.13, 0.28, 0.5];
 

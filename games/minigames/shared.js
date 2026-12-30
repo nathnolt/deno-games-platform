@@ -30,7 +30,7 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'A direction pad and one button. The phone shows what each game needs.', botSeats: 4 },
+  phone: { how: 'A stick on the left, one button on the right. Ropes and logs start as ghosts, so you can feel the timing first.', botSeats: 4 },
   settings: [
     { type: 'number', key: 'rounds', label: 'Rounds', min: 1, max: 16, step: 1, default: 6 },
     { type: 'select', key: 'only', label: 'Which games', default: 'mix', options: [{ value: 'mix', label: 'A mix' }, ...GAME_IDS.map((id) => ({ value: id, label: GAMES[id].name }))] },

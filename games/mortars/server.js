@@ -53,6 +53,8 @@ class Mortars {
     this.move = 0;
     this.turning = 0; // the aim is being raised (1) or lowered (-1)
     this.turned = 0;
+    this.rot = 0; // the aim turns on the screen: -1 = anticlockwise
+    this.push = null; // the stick that moves the cross
     this.charge = -1; // -1: not charging, else 0..1
     this.pull = null; // power shown while somebody pulls back (mouse)
     this.shown = false; // has this player aimed yet?
@@ -131,6 +133,8 @@ class Mortars {
    * { move: -1 | 0 | 1 }   walk                       { jump: 1 | 0 }  press / let go; twice quickly = high jump backwards
    * { point: angle }       aim there, and stay there  { turn: -1 | 0 | 1 }  lower / stop / raise the aim
    * { fire: 1 | 0 }        press / let go             { cursor: [dx, dy] }  move the cross, in world units
+   * { rot: -1..1 }         turn the aim on the screen { push: [x, y] }  keep moving the cross, like a stick
+   * { ready: 1 | 0 }       show / hide the aim (the phone's fire mode)
    * { w: index }           take that weapon           { weapon: 1 }  the next one
    * { aim: [angle, power] | null }, { shoot: [angle, power] }  pull back and let go, for a mouse
    */
@@ -141,6 +145,9 @@ class Mortars {
     if (data.jump === 0) this.lift = false;
     if (this.phase !== 'turn') return;
     if (finite(data.turn)) { this.turning = clamp(Math.round(data.turn), -1, 1); this.turned = 0; if (this.turning) this.shown = true; }
+    if (finite(data.rot)) { this.rot = clamp(data.rot, -1, 1); this.turned = 0; if (this.rot) this.shown = true; }
+    if (data.ready === 1 || data.ready === 0) { this.shown = data.ready === 1; this.rot = 0; this.push = null; if (this.shown) this.move = 0; }
+    if (Array.isArray(data.push) && finite(data.push[0]) && finite(data.push[1])) this.push = [clamp(data.push[0], -1, 1), clamp(data.push[1], -1, 1)];
     if (finite(data.point)) this.#point(data.point);
     if (Number.isInteger(data.w)) this.#take(data.w);
     if (data.weapon === 1) this.#nextWeapon();
@@ -185,9 +192,9 @@ class Mortars {
     this.events.push(['weapon', i]);
   }
 
-  /** Weapons that need a place get a cross, above the monkey at first. */
+  /** Weapons that need a place get a cross, some way in front of the monkey at first. */
   #cross() {
-    this.cursor = this.#weapon.use === 'target' ? [this.active.x, Math.min(WH - 4, this.active.y + 9)] : null;
+    this.cursor = this.#weapon.use === 'target' ? [clamp(this.active.x + (this.active.x < WW / 2 ? 14 : -14), 2, WW - 2), Math.min(WH - 4, this.active.y + 5)] : null; // not above your own head
   }
 
   #nextWeapon() {
@@ -328,6 +335,11 @@ class Mortars {
             this.turned += dt;
             this.elev = clamp(this.elev + this.turning * dt * Math.min(1.9, 0.35 + this.turned * 1.6), -1.45, 1.56);
           }
+          if (this.rot) {
+            this.turned += dt;
+            this.#point(this.#angle + this.rot * dt * Math.min(1.9, 0.3 + this.turned * 1.5));
+          }
+          if (this.push) this.#moveCursor(this.push[0] * dt * 30, -this.push[1] * dt * 30);
           if (this.charge >= 0) {
             this.charge += dt / CHARGE;
             if (this.charge >= 1) { this.charge = -1; this.#fire(1); break; } // full: it goes by itself
@@ -399,6 +411,8 @@ class Mortars {
     const m = this.active;
     d.t -= STEP;
     if (d.t <= 0 || m.dead) return void (this.dig = null);
+    d.x = Math.cos(this.#angle); // it can be steered
+    d.y = -Math.sin(this.#angle);
     m.x = clamp(m.x + d.x * 7 * STEP, 1.5, WW - 1.5);
     m.y += d.y * 7 * STEP;
     m.air = true;

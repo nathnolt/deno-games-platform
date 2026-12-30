@@ -1,6 +1,6 @@
 import { groupBy } from '../../shared/ranking.js';
 import { INTRO, ITEMS, MAX_STROKES, RESULT, meta } from './shared.js';
-import { HOLES, STEP, collideBalls, distanceField, facing, floorAt, isLava, makeBall, rateShot, shoot, stepBall, teeBall, tourOf, worldOf } from './course.js';
+import { CLUBS, HOLES, STEP, collideBalls, distanceField, facing, floorAt, isLava, makeBall, rateShot, shoot, stepBall, teeBall, tourOf, worldOf } from './course.js';
 
 const SKILL = { easy: { tries: 10, angle: 0.1, power: 0.12 }, normal: { tries: 26, angle: 0.035, power: 0.05 }, hard: { tries: 60, angle: 0.008, power: 0.012 } };
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -104,6 +104,8 @@ class Golf {
     next.last = { x: next.ball.x, z: next.ball.z };
     this.yaw = facing(this.hole, next.ball.x, next.ball.z);
     this.aim = null;
+    this.club = 0;
+    this.map = false;
     this.armed = -1;
     this.plan = null;
     this.think = 0.8 + Math.random() * 0.8;
@@ -117,6 +119,9 @@ class Golf {
   onInput(id, data) {
     if (data?.use === 1 && this.turn?.id === id) return this.#use();
     if (this.phase !== 'aim' || this.turn?.id !== id || !data || typeof data !== 'object') return;
+    if (finite(data.yaw)) this.yaw = (this.yaw + Math.max(-0.5, Math.min(0.5, data.yaw))) % (Math.PI * 2); // turn, and the camera with it
+    if (CLUBS[data.club]) this.club = data.club;
+    if (data.map === 1 || data.map === 0) this.map = data.map === 1;
     if (data.aim === null) this.aim = null;
     const pair = data.shoot ?? data.aim;
     if (!Array.isArray(pair) || !finite(pair[0]) || !finite(pair[1])) return;
@@ -141,7 +146,8 @@ class Golf {
     if (ITEMS[this.armed]?.id !== 'free') p.strokes++;
     p.ball.magnet = ITEMS[this.armed]?.id === 'magnet';
     this.armed = -1;
-    shoot(p.ball, this.yaw + angle, power);
+    this.map = false;
+    shoot(p.ball, this.yaw + angle, power, this.club, worldOf(this.hole).g);
     this.aim = null;
     this.phase = 'roll';
     this.timer = 14; // nothing rolls longer than this
@@ -238,7 +244,7 @@ class Golf {
       if (it === 'boom' ? this.players.some((q) => q !== this.turn && q.ball && !q.done && Math.hypot(q.ball.x - b.x, q.ball.z - b.z) < 5) : it && Math.random() < 0.6) this.#use();
       b.magnet = ITEMS[this.armed]?.id === 'magnet'; // so that the tries below know about it
     }
-    this.plan ??= { best: Infinity, angle: 0, power: 0.5, tries: 0 };
+    this.plan ??= { best: Infinity, angle: 0, power: 0.5, tries: 0, club: 0 };
     const plan = this.plan;
     if (plan.tries < this.skill.tries) {
       const dist = distanceField(this.hole)(b.x, b.z);
@@ -246,8 +252,9 @@ class Golf {
       const local = plan.best < Infinity && plan.tries % 3 === 2;
       const angle = local ? plan.angle + (Math.random() - 0.5) * 0.2 : plan.tries < 4 || Math.random() < 0.4 ? this.yaw + (Math.random() - 0.5) * 0.12 : Math.random() * Math.PI * 2;
       const power = Math.max(0.08, Math.min(1, local ? plan.power + (Math.random() - 0.5) * 0.2 : near * (0.8 + Math.random() * 0.7)));
-      const score = rateShot(this.hole, b, angle, power, this.clock + 1);
-      if (score < plan.best) Object.assign(plan, { best: score, angle, power });
+      const club = local ? plan.club : dist > 9 && Math.random() < 0.3 ? 1 + Math.floor(Math.random() * 3) : 0;
+      const score = rateShot(this.hole, b, angle, power, this.clock + 1, club) + (club ? 1.5 : 0);
+      if (score < plan.best) Object.assign(plan, { best: score, angle, power, club });
       plan.tries++;
     }
     this.think -= dt;
@@ -255,6 +262,7 @@ class Golf {
     const k = Math.max(0, Math.min(1, 1 - this.think / 0.8));
     const rel = Math.atan2(Math.sin(plan.angle - this.yaw), Math.cos(plan.angle - this.yaw));
     this.aim = k > 0.05 ? [round2(rel), round2(plan.power * k)] : null;
+    this.club = plan.club;
     if (this.think > -0.4 || plan.tries < this.skill.tries) return;
     const off = () => Math.random() + Math.random() - 1;
     this.#shoot(rel + off() * this.skill.angle, Math.max(0.05, Math.min(1, plan.power * (1 + off() * this.skill.power))));
@@ -265,7 +273,7 @@ class Golf {
     this.events = [];
     return {
       ph: this.phase, i: this.index, h: this.tour[this.index], n: this.tour.length, tl: Math.max(0, Math.ceil(this.timer)), t: round2(this.clock),
-      turn: this.turn?.slot ?? -1, yaw: round2(this.yaw ?? 0), a: this.aim,
+      turn: this.turn?.slot ?? -1, yaw: Math.round((this.yaw ?? 0) * 1000) / 1000, a: this.aim, cl: this.club ?? 0, mp: this.map && this.phase === 'aim' ? 1 : 0,
       b: this.players.filter((p) => p.ball && !p.left).map((p) => [p.slot, round2(p.ball.x), round2(p.ball.y), round2(p.ball.z), p.done ? 1 : 0]),
       st: Object.fromEntries(this.players.filter((p) => !p.left).map((p) => [p.slot, p.strokes])),
       bx: this.boxes, it: Object.fromEntries(this.players.filter((p) => p.item >= 0 && !p.left).map((p) => [p.slot, p.item])), ar: this.armed ?? -1,
@@ -277,7 +285,7 @@ class Golf {
   padState(id) {
     const mine = this.turn?.id === id;
     const p = mine ? this.turn : this.players.find((q) => q.id === id);
-    return { can: this.phase === 'aim' && mine, roll: this.phase === 'roll' && mine && !p.done, it: this.s.items ? p?.item ?? -1 : null, ar: mine ? this.armed ?? -1 : -1 };
+    return { can: this.phase === 'aim' && mine, roll: this.phase === 'roll' && mine && !p.done, it: this.s.items ? p?.item ?? -1 : null, ar: mine ? this.armed ?? -1 : -1, cl: mine ? this.club ?? 0 : 0 };
   }
 }
 

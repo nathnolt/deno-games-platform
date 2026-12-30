@@ -31,13 +31,20 @@ export const ARENAS = {
     fixed: true, // nobody walks
     start(g) {
       g.players.forEach((p, i) => { p.x = (i - (g.players.length - 1) / 2) * 1.75; p.z = 0; p.face = 1; });
-      g.w = { a: Math.PI * 0.6, v: 2.3, n: 0 }; // the rope is on the ground when a = 0 (mod 2 pi)
+      g.w = { a: Math.PI * 0.6, v: 2.3, n: 0, ghost: 4 }; // the rope is on the ground when a = 0 (mod 2 pi); ghost: turns that do not count yet
     },
+    warm: true, // already turns while the title is shown
     step(g, dt) {
       const w = g.w;
       const before = Math.floor(w.a / TAU);
       w.a += w.v * dt;
       if (Math.floor(w.a / TAU) === before) return;
+      if (w.ghost) { // practice: tells you whether you would have made it
+        g.ev('whip', 0);
+        for (const p of g.players) g.ev(p.y < 0.42 ? 'graze' : 'clear', p.slot);
+        if (g.playing && --w.ghost === 0) g.ev('real');
+        return;
+      }
       w.n++;
       g.ev('whip', w.n);
       for (const p of g.players) if (!p.out && p.y < 0.42) { fling(p, 0, 1, 11); g.out(p, 'trip'); }
@@ -48,7 +55,7 @@ export const ARENAS = {
       p.when ??= 0.2 + (g.rnd() + g.rnd() - 1) * (0.1 + g.w.n * 0.011) * g.skill;
       if (eta < p.when && p.y === 0) { p.act = true; p.when = null; }
     },
-    snap: (g) => [r2(g.w.a), g.w.n],
+    snap: (g) => [r2(g.w.a), g.w.n, g.w.ghost],
   },
 
   tiles: {
@@ -121,21 +128,27 @@ export const ARENAS = {
   },
 
   log: {
-    start(g) { g.w = { a: [Math.PI / 2 + Math.PI / g.players.length], v: [1.3] }; ring(g.players, 5.4); },
+    warm: true,
+    start(g) { g.w = { a: [Math.PI / 2 + Math.PI / g.players.length], v: [1.3], ghost: 7, t: 0 }; ring(g.players, 5.4); }, // ghost: seconds of practice; the last one while it turns solid
     floor: (_, x, z) => Math.hypot(x, z) < DISC.log,
     step(g, dt) {
       const w = g.w;
-      w.v[0] = Math.min(4.6, 1.3 + g.t * 0.055);
-      if (g.t > 22 && w.a.length === 1) { w.a.push(w.a[0] + Math.PI); w.v.push(0); g.ev('second'); }
+      if (w.ghost > 0) {
+        if (g.playing) { const was = w.ghost; w.ghost = Math.max(0, w.ghost - dt); if (was > 1.2 && w.ghost <= 1.2) g.ev('real'); }
+      } else w.t += dt;
+      w.v[0] = Math.min(4.6, 1.3 + w.t * 0.055);
+      if (w.t > 20 && w.a.length === 1) { w.a.push(w.a[0] + Math.PI); w.v.push(0); g.ev('second'); }
       if (w.a.length === 2) w.v[1] = -w.v[0] * 0.62; // the other way round
       w.a.forEach((_, i) => (w.a[i] += w.v[i] * dt));
       for (const p of g.players) {
+        p.told = (p.told ?? 0) - dt;
         const d = Math.hypot(p.x, p.z);
         if (d < 1.6 && d > 0) { p.x *= 1.6 / d; p.z *= 1.6 / d; } // the post in the middle
         if (p.out || p.y > 0.55 || p.y < -0.3) continue;
         for (let i = 0; i < w.a.length; i++) {
           const gap = angleGap(w.a[i], Math.atan2(p.z, p.x));
           if (Math.abs(Math.sin(gap)) * d > PR * 0.55 + 0.3 || Math.cos(gap) < 0) continue;
+          if (w.ghost > 0) { if (!(p.told > 0)) { p.told = 1; g.ev('graze', p.slot); } break; }
           const s = Math.sign(w.v[i]);
           const a = Math.atan2(p.z, p.x);
           p.kx = -Math.sin(a) * s * 15 + Math.cos(a) * 9;
@@ -158,7 +171,7 @@ export const ARENAS = {
         if (gap > 0 && eta < p.when && p.y === 0) { p.act = true; p.when = null; return; }
       }
     },
-    snap: (g) => g.w.a.map(r2),
+    snap: (g) => ({ a: g.w.a.map(r2), gh: r2(g.w.ghost) }),
   },
 
   rain: {

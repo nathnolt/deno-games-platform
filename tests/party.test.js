@@ -44,7 +44,7 @@ ok(tv.party.open && tv.party.selected === 'golf', 'a tap on a game opens its pag
 ann.say({ t: 'party', a: 'open', on: false });
 ok(!tv.party.open, 'and back closes it');
 ann.say({ t: 'party', a: 'settings', settings: { holes: '9', shotTime: 9999 } });
-ok(tv.party.settings.holes === '9' && tv.party.settings.shotTime === 60, 'settings are checked');
+ok(tv.party.settings.holes === '9' && tv.party.settings.shotTime === 90, 'settings are checked');
 
 tv.say({ t: 'party', a: 'start', gameId: 'golf' });
 await sleep(300);

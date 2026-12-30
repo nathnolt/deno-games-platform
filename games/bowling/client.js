@@ -94,6 +94,13 @@ class BowlingView {
       .bw-frames strong { display: block; min-height: 1.15em; }` }));
     if (ctx.me.slot >= 0) {
       const mine = (st) => this.s?.ph === 'play' && this.s.turn === ctx.me.slot && this.s.st === st;
+      let at = 0;
+      const held = new Set();
+      const timer = setInterval(() => { const d = held.has('d') - held.has('a'); if (!d) return; if (mine('aim')) { at = Math.max(-1, Math.min(1, at + d * 0.045)); ctx.sendInput({ place: at }); } else if (mine('roll')) ctx.sendInput({ steer: d }); }, 33);
+      const keys = (e) => { const k = { KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd' }[e.code]; if (!k) return; if (e.type === 'keydown') held.add(k); else { held.delete(k); if (mine('roll')) ctx.sendInput({ steer: 0 }); } e.preventDefault(); };
+      addEventListener('keydown', keys);
+      addEventListener('keyup', keys);
+      this.offKeys = () => { clearInterval(timer); removeEventListener('keydown', keys); removeEventListener('keyup', keys); };
       this.off = controls(this.hud.root, ctx.sendInput, () => mine('aim'), () => mine('roll'));
     }
     this.hud.banner('Monkey Bowling', `${ctx.room.settings.frames} frames`, '#ffd37a', 2300);
@@ -110,7 +117,7 @@ class BowlingView {
     const total = (slot) => scoreSheet(s.r[slot], frames).total;
     this.hud.setPlayers(slots.map((slot) => ({ slot, value: total(slot), on: slot === s.turn && s.ph === 'play' })));
     const aim = s.ph === 'play' && s.st === 'aim';
-    this.hud.setTurn(s.ph === 'play' && s.st !== 'done' ? s.turn : -1, { hint: aim ? 'pull back and let go' : s.st === 'roll' ? 'slide to curve' : '', power: aim && s.a ? s.a[1] : null, clock: aim ? s.tl : null });
+    this.hud.setTurn(s.ph === 'play' && s.st !== 'done' ? s.turn : -1, { hint: aim ? (s.turn === this.ctx.me.slot ? 'A D: your place. Pull back and let go' : s.a ? 'aiming' : 'choosing a place') : s.st === 'roll' ? 'curve it' : '', power: aim && s.a?.[1] ? s.a[1] : null, clock: aim ? s.tl : null });
     const key = `${s.turn}:${s.r[s.turn]}`;
     if (key !== this.sheetKey) { this.sheetKey = key; this.#sheet(s, frames); }
   }
@@ -203,13 +210,13 @@ class BowlingView {
     this.line.visible = b.ph === 'play' && b.st === 'aim';
     if (this.line.visible) {
       const [ang, pow] = b.a ?? [0, 0.12];
-      this.line.position.set(0, 0.02, 0.6);
+      this.line.position.set(x, 0.02, 0.6);
       this.line.rotation.y = -ang;
-      this.line.scale.z = 2 + pow * 12;
+      this.line.scale.z = b.a ? 4 + pow * 10 : 1.4;
       this.line.material.color.setHSL(0.33 - 0.33 * pow, 1, 0.6);
     }
     // camera: behind the ball, and along with it
-    if (b.st === 'aim' || b.ph !== 'play') stage.glide([0, 3, 7.6], [0, 0.4, -6], this.started ? 3 : Infinity, dt);
+    if (b.st === 'aim' || b.ph !== 'play') stage.glide([x * 0.55, 3, 7.6], [x * 0.3, 0.4, -6], this.started ? 3 : Infinity, dt);
     else stage.glide([x * 0.3, 3, Math.max(-7.6, z + 5.8)], [x * 0.3, 0.2, Math.max(-15.5, z - 6)], 5, dt);
     this.started = true;
   }
@@ -217,6 +224,7 @@ class BowlingView {
   dispose() {
     this.gone = true;
     this.off?.();
+    this.offKeys?.();
     this.stage.dispose();
     this.hud.dispose();
   }

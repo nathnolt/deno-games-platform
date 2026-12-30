@@ -356,6 +356,14 @@ class RacingView {
       for (const [w, rad] of wheels) w.rotation.z -= (v * dt) / rad;
       arrow.visible = !!(flags & 12) && !fly;
       if (arrow.visible) { const s = flags & 4 ? -1 : 1; arrow.position.set(0.1, 1.35 + Math.sin(time * 9) * 0.07, s * 0.3); arrow.rotation.set(0, 0, 0); arrow.scale.z = s; }
+      if (!m.warn) { // a red "!" over a car that is too fast for the next corner
+        m.warn = new THREE.Group();
+        const red = new THREE.MeshBasicMaterial({ color: '#ff2f22' });
+        m.warn.add(part(new THREE.CylinderGeometry(0.2, 0.1, 0.85, 8), red, 0, 0.75, 0, 1), part(new THREE.SphereGeometry(0.13, 8, 6), red, 0, 0.12, 0, 1));
+        m.g.add(m.warn);
+      }
+      m.warn.visible = !!(flags & 128) && !fly;
+      if (m.warn.visible) { m.warn.position.y = 1.35 + Math.abs(Math.sin(time * 12)) * 0.25; m.warn.scale.setScalar(1.25); }
       m.v = v;
       const at = stage.project(m.g.position.x, m.g.position.y + 1.25 + (arrow.visible ? 0.5 : 0), m.g.position.z);
       if (at) this.hud.tag(slot, ...at); else this.hud.tag(slot, 0, 0, null);

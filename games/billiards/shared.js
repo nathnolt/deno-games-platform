@@ -13,10 +13,10 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Your turn: pull back away from where the ball should go. Or turn with the arrows and hold the button for power.', botSeats: 2 },
+  phone: { how: 'Left: turn, with small arrows for fine steps. Right: hold for power and let go. Move the dot on the white ball to hit it off-centre. Map shows the table from above.', botSeats: 2 },
   settings: [
     { type: 'select', key: 'mode', label: 'Rules', default: 'nine', options: [{ value: 'nine', label: 'Nine-ball' }, { value: 'points', label: 'Points race' }] },
-    { type: 'number', key: 'shotTime', label: 'Seconds per shot', min: 10, max: 60, step: 5, default: 30 },
+    { type: 'number', key: 'shotTime', label: 'Seconds per shot', min: 15, max: 90, step: 5, default: 45 },
     { type: 'boolean', key: 'guide', label: 'Long aiming line', default: true },
     { type: 'select', key: 'botSkill', label: 'Bot skill', default: 'normal', options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }] },
   ],

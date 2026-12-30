@@ -1,4 +1,5 @@
-import { button, buzz, dpad, key, layout, stick } from '../../client/pad-kit.js';
+import { el } from '../../client/dom.js';
+import { analog, button, buzz, desk, key, stick } from '../../client/pad-kit.js';
 import { GAMES } from './shared.js';
 
 const r = (v) => Math.round(v * 100) / 100;
@@ -12,13 +13,15 @@ export function touchControls(root, send, control) {
   return () => offs.forEach((off) => off());
 }
 
-/** TV mode: a direction pad, a button, or both, whatever the little game needs. */
+/** TV mode: the stick is always on the left and the button always on the right. A side that a little game does not need says so. */
 function drawn(root, send, game) {
   const { control, button: label = 'Jump' } = GAMES[game];
-  const parts = [];
-  if (control === 'stick' || control === 'both') parts.push(dpad({ change: (x, y) => send({ m: [x, y] }) }));
-  if (control !== 'stick') parts.push(key(label, { press: () => send({ a: 1 }), release: () => send({ a: 0 }) }));
-  return layout(root, parts.length > 1 ? 'two' : '', parts.map((p) => p.root), parts.map((p) => p.off));
+  const empty = (text) => ({ root: el('div', { class: 'hint' }, text) });
+  const left = control === 'stick' || control === 'both' ? analog({ change: (x, y) => send({ m: [x, y] }) }) : empty('No walking in this one');
+  const right = control === 'stick' ? empty('No button in this one') : key(label, { press: () => send({ a: 1 }), release: () => send({ a: 0 }) });
+  const d = desk(root, [left, right]);
+  d.set({ big: left, tallm: right });
+  return d.off;
 }
 
 export function mount({ root, send, say }) {
@@ -35,7 +38,7 @@ export function mount({ root, send, say }) {
       }
       if (s.play && !was.play) buzz([40, 40, 40]);
       if (s.out && !was.out) buzz(220);
-      say(s.out ? 'Out! Next round soon' : GAMES[game].how, !s.out);
+      say(s.out ? 'Out! Next round soon' : s.ghost ? 'Practice: it cannot hit you yet' : GAMES[game].how, !s.out);
       was = s;
     },
     dispose: () => off?.(),

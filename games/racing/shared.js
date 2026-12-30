@@ -14,7 +14,7 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Hold Gas to drive, let go before corners. Slide down on it for less gas. The arrows change lanes at the next crossing.', botSeats: 6 },
+  phone: { how: 'Left: a speed lever that stays where you put it. Turn it down before corners, a red sign warns you. Right: change lanes at the next crossing.', botSeats: 6 },
   settings: [
     { type: 'select', key: 'track', label: 'Track', default: 'random', options: [{ value: 'random', label: 'Surprise me' }, ...TRACKS.map((t) => ({ value: t.id, label: t.name }))] },
     { type: 'number', key: 'laps', label: 'Laps', min: 2, max: 40, step: 1, default: 8 },
@@ -26,7 +26,7 @@ export const meta = {
 
 export const LIGHTS = 5; //        red lamps, one every LAMP seconds, then out = go
 export const LAMP = 0.62;
-export const GRIP = { strong: 42, normal: 31, weak: 24 };
+export const GRIP = { strong: 62, normal: 42, weak: 28 };
 export const TOP = 19; //          top speed, units per second
 export const GAS = 17;
 export const BRAKE = 13; //        a slot car stops hard when you let go

@@ -14,6 +14,7 @@ One shared screen, any number of phones. A phone is the menu and the controller:
 
 ## On the phone
 
+- **Left moves or aims, right acts**, in every game. Games with more to do have steps, with Back at the top left of the controls. Exit in the bar above leaves the game.
 - **Turn the controls**: the button next to the menu turns them sideways or upright during a game, also when the phone's own rotation is locked.
   The menu (top right) has the same as a setting: automatic, upright, sideways, sideways the other way round.
 - **Main button** for the right or the left hand is in that menu too. Both are remembered per phone.
@@ -46,20 +47,26 @@ Optional in there: `botSeats` (fill up to this many seats with bots) and `settin
 **2.** `games/<id>/pad.js`, built from `client/pad-kit.js`. Send the same inputs your `onInput` already understands:
 
 ```js
-import { dpad, key, layout } from '../../client/pad-kit.js';
+import { analog, desk, key } from '../../client/pad-kit.js';
 
 export function mount({ root, send, say, slot }) {
-  const move = dpad({ change: (x, y) => send({ move: [x, y] }) });
+  const move = analog({ change: (x, y) => send({ move: [x, y] }) }); // any strength from 0 to 1
   const jump = key('Jump', { press: () => send({ jump: 1 }) });
-  const off = layout(root, 'two', [move.root, jump.root], [move.off, jump.off]);
+  const pad = desk(root, [move, jump]);
+  pad.set({ big: move, tallm: jump }); // stick on the left, button on the right
   say('Move and jump', true); // the line at the top; true = bright = "I am listening"
-  return { onPad(state) { /* whatever padState() returned */ }, dispose: off };
+  return { onPad(state) { /* whatever padState() returned */ }, dispose: pad.off };
 }
 ```
 
-Kit, all drawn on the phone: `dpad`, `key` (tap or hold), `pullPad` (pull back and let go), `shotPad` (pull back, or arrows plus a
-hold-for-power button). Every control listens in an area much larger than its drawing, so people can keep looking at the TV.
-For touch in an ordinary game window there are the same things without drawings: `stick`, `button`, `sling`, `touchpad`.
+**Every game uses the same arrangement** (`desk`): what moves or aims is on the left, what acts is on the right. Places: `big` / `tallm` (one large
+thing per side), or `l` `r` (two arrows) or `left` (a stick) at the bottom left, `m` (main button) at the bottom right, `tl` or `tl1` `tl2` and `tr` or `tr1` `tr2`
+above them, `i` in the middle. A game with steps calls `set()` again with other controls: see `games/mortars/pad.js` (walk / fire) and
+`games/bowling/pad.js` (place / aim).
+
+Controls: `analog` (stick), `lever` (stays where it is put), `arrows` (tap = one step, hold = keep going), `hitter` (hold for power, let go),
+`spot` (a place on the cue ball), `key` (tap or hold). Every control listens in an area larger than its drawing, so people can keep looking at the TV.
+For touch in an ordinary game window there are `stick`, `button` and `sling`, without drawings.
 
 **3.** Add the game to the lists at the top of `client/tv.js` (`LOAD`) and `client/play.js` (`PADS`), and put a 4:3 picture in `games/<id>/cover.webp`.
 
@@ -74,8 +81,8 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 |---|---|---|
 | **Last Monkey Standing** (`minigames`) | 1-8, all at once | 8 mini-games: rope, crumbling floor, belly bump, spinning log, coconut rain, hot pineapple, colour panic, sleepy gorilla |
 | **Monkey Mortars** (`mortars`) | 2-8, turns | artillery in 6 generated, destructible worlds (jungle, canyon, ice, volcano, moon, cave) with their own gravity, grip and wind; 12 weapons and tools, crates, rising water |
-| **Slot Racers** (`racing`) | 1-8, all at once | digital slot cars: gas and lane changes on 5 tracks with 4 lanes; too fast in a corner and you fly off; optional fuel with pit stops |
-| **Monkey Golf** (`golf`) | 1-8, turns | 27 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them; geysers, trampolines, wormholes, wind; 6 power-ups |
+| **Slot Racers** (`racing`) | 1-8, all at once | digital slot cars on 5 tracks with 4 lanes: a speed lever that stays where you put it, two lane buttons. A red sign means too fast for the next corner; optional fuel |
+| **Monkey Golf** (`golf`) | 1-8, turns | 27 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them; geysers, trampolines, wormholes, wind; 4 clubs, a map, 6 power-ups |
 | **Monkey Bowling** (`bowling`) | 1-8, turns | curve the ball after the throw; a strike leaves a peel for the leader |
 | **Monkey Billiards** (`billiards`) | 1-8, turns | nine-ball, or a points race |
 

@@ -13,10 +13,10 @@ export const meta = {
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Your turn: pull back and let go, or hold the button for power. Then curve the ball with the arrows.', botSeats: 2 },
+  phone: { how: 'First the arrows choose your place on the lane. Then press Aim: the arrows turn, and you hold the button for power. While it rolls, the arrows curve the ball.', botSeats: 2 },
   settings: [
     { type: 'select', key: 'frames', label: 'Frames', default: '5', options: [{ value: '3', label: '3 (quick)' }, { value: '5', label: '5' }, { value: '10', label: '10 (full game)' }] },
-    { type: 'number', key: 'shotTime', label: 'Seconds per throw', min: 8, max: 40, step: 2, default: 20 },
+    { type: 'number', key: 'shotTime', label: 'Seconds per throw', min: 10, max: 60, step: 5, default: 30 },
     { type: 'boolean', key: 'peels', label: 'Strikes leave banana peels', default: true },
     { type: 'select', key: 'botSkill', label: 'Bot skill', default: 'normal', options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }] },
   ],
@@ -28,6 +28,7 @@ export const LANE_L = 18;
 export const BALL_R = 0.4;
 export const PIN_R = 0.19;
 export const PIN_H = 1.15;
+export const MAX_X = 1.05; //     how far from the middle the ball may start
 export const MAX_ANGLE = 0.16; // radians, at the most sideways pull
 const GAP = 0.86;
 export const PINS = [0, 1, 2, 3].flatMap((row) => Array.from({ length: row + 1 }, (_, i) => ({ x: (i - row / 2) * GAP, z: -14 - row * GAP * 0.87 })));

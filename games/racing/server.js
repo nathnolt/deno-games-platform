@@ -7,7 +7,7 @@ const SKILL = { easy: 0.8, normal: 0.9, hard: 0.97 };
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
-const OFF = 2; //        seconds until a car that flew off is put back
+const OFF = 1.4; //      seconds until a car that flew off is put back
 const LAST = 30; //      seconds for the others once somebody has finished
 
 /** Phases: intro -> lights -> race -> over. */
@@ -103,7 +103,7 @@ class Racing {
       const k = curve(g, c.d);
       // o is to the right; turning right (k > 0) makes the right-hand lanes the short ones
       const stretch = 1 - k * c.o;
-      const r = k ? stretch / Math.abs(k) : Infinity;
+      const r = k ? Math.max(3.1, stretch / Math.abs(k)) : Infinity; // the inside of a hairpin is not worse than this
       const dry = this.s.fuel && c.fuel <= 0;
       let top = TOP * (dry ? 0.35 : 1);
       const ahead = on.find((q) => q !== c && !q.off && Math.abs(q.o - c.o) < 0.5 && (q.d - c.d + g.L * 99) % g.L < 5.5 && (q.d - c.d + g.L * 99) % g.L > CAR_L);
@@ -122,15 +122,27 @@ class Racing {
       }
       // the corner
       const over = r === Infinity ? 0 : (c.v * c.v) / r / this.grip;
-      if (over > 1) { c.slide += (over - 1) * 8 * dt; c.v -= (over - 1) * 6 * dt; } else c.slide = Math.max(0, c.slide - dt * (k ? 1.6 : 3.2) * (1.05 - over));
+      if (over > 1) { c.slide += (over - 1) * 3 * dt; c.v -= (over - 1) * 10 * dt; } // the tail swings out and that costs speed; only much too fast for too long is the end
+      else c.slide = Math.max(0, c.slide - dt * (k ? 1.6 : 3.2) * (1.05 - over));
       if (k) c.side = -Math.sign(k);
       if (c.slide > 1) { this.#leaveSlot(c); continue; }
+      c.hot = !c.done && this.#tooFast(c);
       const before = c.d;
       c.d += (c.v * dt) / stretch;
       this.#lanes(c, before);
       this.#laps(c, before);
     }
     this.#bumps(on.filter((c) => !c.off));
+  }
+
+  /** Would this speed throw the car out of the next corner, even when braking now? */
+  #tooFast(c) {
+    if (c.v < 6) return false;
+    for (let d = 0; d < c.v * 0.85; d += 0.5) {
+      const k = curve(this.g, c.d + d);
+      if (k && c.v * c.v > this.grip * Math.max(3.1, (1 - k * c.o) / Math.abs(k)) * 1.12 + 2 * BRAKE * 0.6 * Math.max(0, d - c.v * 0.3)) return true; // 0.3 s to react
+    }
+    return false;
   }
 
   #lanes(c, before) {
@@ -276,7 +288,7 @@ class Racing {
       ord: this.#order().map((c) => c.slot),
       c: this.cars.filter((c) => !c.left).map((c) => [
         c.slot, r2(c.d), r2(c.o), r1(c.v), r2(c.slide * (c.side ?? 1)),
-        (c.off ? 1 : 0) | (c.done ? 2 : 0) | (c.want < 0 ? 4 : 0) | (c.want > 0 ? 8 : 0) | (c.ghost ? 16 : 0) | (c.pit ? 32 : 0) | (c.tow ? 64 : 0),
+        (c.off ? 1 : 0) | (c.done ? 2 : 0) | (c.want < 0 ? 4 : 0) | (c.want > 0 ? 8 : 0) | (c.ghost ? 16 : 0) | (c.pit ? 32 : 0) | (c.tow ? 64 : 0) | (c.hot ? 128 : 0),
         c.lap, Math.round(c.fuel), c.fly ? [r2(c.fly.x), r2(c.fly.y), r2(c.fly.z), r2(c.fly.h)] : 0]),
       bots: this.cars.filter((c) => c.bot).map((c) => c.slot), ev,
     };
@@ -285,7 +297,7 @@ class Racing {
   padState(id) {
     const c = this.cars.find((q) => q.id === id);
     if (!c) return { watching: true };
-    return { on: this.phase !== 'intro' && !c.done, off: !!c.off, done: c.done, want: c.want, low: this.s.fuel ? (c.fuel <= 0 ? 2 : c.fuel < 25 ? 1 : 0) : 0 };
+    return { on: this.phase !== 'intro' && !c.done, off: !!c.off, done: c.done, want: c.want, hot: !!c.hot && !c.off, low: this.s.fuel ? (c.fuel <= 0 ? 2 : c.fuel < 25 ? 1 : 0) : 0 };
   }
 }
 

@@ -5,7 +5,7 @@ import { SnapshotBuffer, lerp } from '../../shared/interp.js';
 import { SMALL, SPHERE, Stage, THREE, checker, islet, mat, monkeyBall, part, rock } from '../../client/stage3d.js';
 import { COLORS, ITEMS, meta } from './shared.js';
 import { itemPicture } from './art.js';
-import { CUP_R, HOLES, R, WALL_H, floorAt, jetOn, sliderPos, spinnerAngle, wallsOf, worldOf } from './course.js';
+import { CLUBS, CUP_R, HOLES, launch, R, WALL_H, floorAt, jetOn, sliderPos, spinnerAngle, wallsOf, worldOf } from './course.js';
 import { controls } from './pad.js';
 
 const SEA = -5.2;
@@ -267,6 +267,19 @@ class GolfView {
     this.halo.visible = false;
     this.stage.scene.add(this.halo);
     if (ctx.me.slot >= 0) this.off = controls(this.hud.root, ctx.sendInput, () => this.s?.ph === 'aim' && this.s.turn === ctx.me.slot);
+    // a computer: A D turn, 1-4 club, M map
+    const held = new Set();
+    this.turner = setInterval(() => { const d = held.has('d') - held.has('a'); if (d) ctx.sendInput({ yaw: d * 0.035 }); }, 33);
+    this.keys = (e) => {
+      if (ctx.me.slot < 0) return;
+      const k = { KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd' }[e.code];
+      if (k) { if (e.type === 'keydown') held.add(k); else held.delete(k); e.preventDefault(); }
+      if (e.type !== 'keydown' || e.repeat) return;
+      if (/^Digit[1-4]$/.test(e.code)) ctx.sendInput({ club: Number(e.code.at(-1)) - 1 });
+      if (e.code === 'KeyM') ctx.sendInput({ map: this.s?.mp ? 0 : 1 });
+    };
+    addEventListener('keydown', this.keys);
+    addEventListener('keyup', this.keys);
     this.key = (e) => { if (ctx.me.slot >= 0 && (e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { ctx.sendInput({ use: 1 }); e.preventDefault(); } };
     addEventListener('keydown', this.key);
   }
@@ -308,7 +321,7 @@ class GolfView {
     hud.setPlayers(Object.keys(s.st).map(Number).map((slot) => ({ slot, on: s.turn === slot && s.ph !== 'result', off: done.has(slot), value: s.st[slot] || '', extra: s.i ? `total ${total(slot)}` : '' })));
     this.#items(s);
     const aiming = s.ph === 'aim';
-    hud.setTurn(aiming ? s.turn : -1, { hint: 'pull back and let go', power: s.a ? s.a[1] : null, clock: s.tl });
+    hud.setTurn(aiming ? s.turn : -1, { hint: s.mp ? 'looking at the map' : `${CLUBS[s.cl].name}${s.turn === this.ctx.me.slot ? ' (1-4), A D turn, M map, pull back and let go' : ''}`, power: s.a ? s.a[1] : null, clock: s.tl });
     if (s.ph === 'result' && !this.carded) { this.carded = true; this.#card(s); }
   }
 
@@ -452,17 +465,23 @@ class GolfView {
       this.halo.scale.setScalar(1 + Math.sin(time * 5) * 0.12);
       this.halo.material.color.set(COLORS[s.turn]);
     }
-    const n = on && s.a ? 3 + Math.round(s.a[1] * (this.dots.length - 3)) : 0;
+    const [rel, pow] = s.a ?? [0, CLUBS[s.cl]?.loft ? 0.55 : 0.35]; // the direction is always shown
+    const air = !!CLUBS[s.cl]?.loft;
+    const g = worldOf(this.hole).g;
+    const [v, up] = launch(Math.max(0.2, pow), s.cl, g);
+    const n = !on ? 0 : air ? this.dots.length : 3 + Math.round(pow * (this.dots.length - 3));
     this.dots.forEach((m, i) => {
       m.visible = i < n;
       if (!m.visible) return;
-      const d = 0.95 + i * 0.62;
-      const ang = s.yaw + s.a[0];
+      const t = ((i + 1) / this.dots.length) * ((2 * up) / g); // clubs that lift: the arc, down to where it lands
+      const d = air ? 0.4 + v * t : 0.95 + i * 0.62;
+      const ang = s.yaw + rel;
       const x = me.x + Math.cos(ang) * d;
       const z = me.z + Math.sin(ang) * d;
-      m.position.set(x, (floorAt(this.hole, x, z) ?? me.g.position.y - R) + 0.22, z);
+      const ground = (floorAt(this.hole, x, z) ?? me.g.position.y - R) + 0.22;
+      m.position.set(x, air ? Math.max(ground, me.g.position.y + up * t - (g * t * t) / 2) : ground, z);
       m.material.color.setHSL(0.33 - 0.33 * (i / this.dots.length), 1, 0.58);
-      m.scale.setScalar(i === n - 1 ? 0.3 : 0.15);
+      m.scale.setScalar((i === n - 1 ? 0.3 : 0.15) * (s.mp ? 2.2 : 1));
     });
   }
 
@@ -481,20 +500,24 @@ class GolfView {
       } else stage.glide([cx, wide * 1.2, cz + wide * 1.04], [cx, 0, cz + 0.8], 2.6, dt);
       return;
     }
+    if (s.mp) return void stage.glide([cx, wide * 1.62, cz + 0.6], [cx, 0, cz], 4, dt); // from right above
     const b = this.balls.get(s.turn);
     if (!b) return;
     const p = b.g.position;
-    const yaw = s.yaw; // fixed for the whole turn: "forward" on the phone never moves under your thumb
+    const { yaw } = s;
     const back = s.ph === 'aim' ? 8.2 : 10;
     const high = s.ph === 'aim' ? 5 : 6.2;
     const floor = floorAt(this.hole, p.x, p.z) ?? 0;
     const y = Math.max(floor, p.y - R, -1);
-    stage.glide([p.x - Math.cos(yaw) * back, y + high, p.z - Math.sin(yaw) * back], [p.x + Math.cos(yaw) * 4, y + 0.4, p.z + Math.sin(yaw) * 4], s.ph === 'aim' ? 3.4 : 4.5, dt);
+    stage.glide([p.x - Math.cos(yaw) * back, y + high, p.z - Math.sin(yaw) * back], [p.x + Math.cos(yaw) * 4, y + 0.4, p.z + Math.sin(yaw) * 4], s.ph === 'aim' ? 5 : 4.5, dt);
   }
 
   dispose() {
     this.gone = true;
     removeEventListener('keydown', this.key);
+    removeEventListener('keydown', this.keys);
+    removeEventListener('keyup', this.keys);
+    clearInterval(this.turner);
     this.off?.();
     this.stage.dispose();
     this.hud.dispose();

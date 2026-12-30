@@ -18,6 +18,15 @@ const field = (g) => {
   }
 };
 
+const GHOST = () => new THREE.MeshLambertMaterial({ color: '#bdeeff', emissive: '#6fd8ff', emissiveIntensity: 0.6, transparent: true, opacity: 0.35, depthWrite: false });
+/** While the rope or the log is still a ghost: "too late" or "yes" for everybody, and then it counts. */
+function practice(e, { hud, at, stage }) {
+  const p = e[0] === 'graze' || e[0] === 'clear' ? at(e[1]) : null;
+  if (p) stage.burst(p.x, p.y + 1.2, p.z, e[0] === 'clear' ? ['#7ef05a', '#ffffff'] : ['#6fd8ff', '#ffffff'], e[0] === 'clear' ? 10 : 7, 5, 0.12);
+  if (e[0] === 'graze') play('wall', 0.4);
+  if (e[0] === 'real') { play('alarm'); hud.banner('Now it is real!', '', '#ff8f2e', 1300); }
+}
+
 export const PROPS = {
   rope(stage, g) {
     box(g, 21, 1, 7, mat('#7fd957'), 0, -0.5, 0);
@@ -31,7 +40,9 @@ export const PROPS = {
       g.add(t);
     }
     const N = 40;
-    const rope = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 8, 6), mat('#e2483d'), N * 3);
+    const solid = mat('#e2483d');
+    const ghost = GHOST();
+    const rope = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 8, 6), solid, N * 3);
     rope.castShadow = true;
     rope.frustumCulled = false;
     g.add(rope);
@@ -40,6 +51,8 @@ export const PROPS = {
       cam: [[0, 6.6, 15.5], [0, 1.9, 0]],
       frame({ a, b, alpha }) {
         const ang = lerp(a[0], b[0], alpha);
+        rope.material = b[2] ? ghost : solid;
+        rope.castShadow = !b[2];
         for (let i = 0; i < N * 3; i++) {
           const k = i / (N * 3 - 1);
           const r = ROPE.R * Math.pow(Math.sin(Math.PI * k), 0.62); // flat in the middle, so everybody jumps the same height
@@ -48,7 +61,7 @@ export const PROPS = {
         }
         rope.instanceMatrix.needsUpdate = true;
       },
-      event(e) { if (e[0] === 'whip') play('whip', Math.min(1, e[1] / 20)); },
+      event(e, o) { if (e[0] === 'whip') play('whip', Math.min(1, e[1] / 20)); practice(e, o); },
     };
   },
 
@@ -99,21 +112,31 @@ export const PROPS = {
     cyl(g, DISC.log * 0.62, DISC.log * 0.62, 0.02, mat('#93e26c'), 0, 0.01, 0, 48);
     cyl(g, DISC.log, 2.6, 4.5, mat('#a86b3f'), 0, -2.9, 0, 14);
     cyl(g, 0.8, 1, 1.6, mat('#8a4b2b'), 0, 0.8, 0, 12);
+    let solid = -1;
+    const own = (c) => { const m = mat(c).clone(); m.emissive ??= new THREE.Color(); return m; }; // it changes: not shared with others
     const arms = [0, 1].map((i) => {
       const p = new THREE.Group();
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, DISC.log + 0.3, 12).rotateZ(Math.PI / 2), mat(i ? '#ff5d73' : '#e2703a'));
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, DISC.log + 0.3, 12).rotateZ(Math.PI / 2), own(i ? '#ff5d73' : '#e2703a'));
       m.position.set(DISC.log / 2, 0.36, 0);
       m.castShadow = true;
       p.add(m);
-      for (let k = 1; k < 4; k++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.4, 12).rotateZ(Math.PI / 2), mat('#fff2dc')); s.position.set(k * 2.1, 0.36, 0); p.add(s); }
+      for (let k = 1; k < 4; k++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.4, 12).rotateZ(Math.PI / 2), own('#fff2dc')); s.position.set(k * 2.1, 0.36, 0); p.add(s); }
       p.visible = false;
       g.add(p);
       return p;
     });
     return {
       cam: [[0, 13.8, 13.6], [0, -0.2, 0.3]],
-      frame({ a, b, alpha }) { arms.forEach((p, i) => { p.visible = i < b.length; if (p.visible) p.rotation.y = -lerp(a[i] ?? b[i], b[i], alpha); }); },
-      event(e, { hud }) { if (e[0] === 'second') { play('alarm'); hud.banner('Two logs!', '', '#ff5d73', 1200); } },
+      frame({ a: from, b: to, alpha, time = 0 }) {
+        const [a, b] = [from.a, to.a];
+        const k = Math.max(0, 1 - to.gh / 1.2); // 0 = ghost, 1 = solid
+        if (k !== solid) {
+          solid = k;
+          arms.forEach((p) => p.traverse((m) => { if (!m.isMesh) return; m.material.transparent = k < 1; m.material.opacity = 0.28 + 0.72 * k; m.material.emissive.set(k < 1 ? '#6fd8ff' : '#000000'); m.material.emissiveIntensity = 0.7 * (1 - k); m.castShadow = k === 1; }));
+        }
+        arms.forEach((p, i) => { p.visible = i < b.length; if (p.visible) p.rotation.y = -lerp(a[i] ?? b[i], b[i], alpha); });
+      },
+      event(e, o) { const { hud } = o; practice(e, o); if (e[0] === 'second') { play('alarm'); hud.banner('Two logs!', '', '#ff5d73', 1200); } },
     };
   },
 
