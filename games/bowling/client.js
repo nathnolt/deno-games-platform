@@ -7,6 +7,7 @@ import { BALL_R, COLORS, LANE_L, LANE_W, PINS, PIN_H, PIN_R, meta, scoreSheet } 
 import { controls } from './pad.js';
 
 const SEA = -2.2;
+const ARM = 1.9;
 const q = new THREE.Quaternion();
 const axis = new THREE.Vector3();
 const mark = (r, i, all) => (r === 10 && (i === 0 || all[i - 1] === 10 || (i === 2 && all[0] + all[1] === 10)) ? 'X' : i > 0 && all[i - 1] + r === 10 && !(i === 2 && all[0] + all[1] === 10) ? '/' : r === 0 ? '-' : String(r));
@@ -103,13 +104,14 @@ class BowlingView {
       this.offKeys = () => { clearInterval(timer); removeEventListener('keydown', keys); removeEventListener('keyup', keys); };
       this.off = controls(this.hud.root, ctx.sendInput, () => mine('aim'), () => mine('roll'));
     }
-    this.hud.banner('Monkey Bowling', `${ctx.room.settings.frames} frames`, '#ffd37a', 2300);
+    this.hud.banner('Monkey Bowling', ctx.me.slot >= 0 ? `${ctx.room.settings.frames} frames` : 'Hold your phone tight: only your thumb lets go', '#ffd37a', 2600);
   }
 
   onRoom(room) { this.hud.setNames(room); }
 
   onSnapshot(s) {
     this.s = s;
+    for (const e of s.ev) if (e[0] === 'throw') this.kmh = Math.round(15 + 20 * e[2]);
     this.buffer.push(s);
     for (const e of s.ev) setTimeout(() => !this.gone && this.#event(e), 75);
     const frames = Number(this.ctx.room.settings.frames);
@@ -117,7 +119,7 @@ class BowlingView {
     const total = (slot) => scoreSheet(s.r[slot], frames).total;
     this.hud.setPlayers(slots.map((slot) => ({ slot, value: total(slot), on: slot === s.turn && s.ph === 'play' })));
     const aim = s.ph === 'play' && s.st === 'aim';
-    this.hud.setTurn(s.ph === 'play' && s.st !== 'done' ? s.turn : -1, { hint: aim ? (s.turn === this.ctx.me.slot ? 'A D: your place. Pull back and let go' : s.a ? 'aiming' : 'choosing a place') : s.st === 'roll' ? 'curve it' : '', power: aim && s.a?.[1] ? s.a[1] : null, clock: aim ? s.tl : null });
+    this.hud.setTurn(s.ph === 'play' && s.st !== 'done' ? s.turn : -1, { hint: aim ? (s.turn === this.ctx.me.slot ? 'A D: your place. Pull back and let go' : s.g ? (s.a ? 'turn to aim, swing, let go' : 'tilt: your place. Then hold your thumb down') : s.a ? 'aiming' : 'choosing a place') : s.st === 'roll' ? (s.g ? `${this.kmh ?? ''} km/h. Tilt to curve` : 'curve it') : '', power: aim && s.a?.[1] ? s.a[1] : null, clock: aim ? s.tl : null });
     const key = `${s.turn}:${s.r[s.turn]}`;
     if (key !== this.sheetKey) { this.sheetKey = key; this.#sheet(s, frames); }
   }
@@ -136,6 +138,7 @@ class BowlingView {
     switch (kind) {
       case 'turn': play('turn'); break;
       case 'throw': play('fire'); break;
+      case 'weak': hud.banner('Swing harder!', 'and lift your thumb while your arm goes forward', '#ffd37a', 1500); break;
       case 'pin': play('pin', b); break;
       case 'gutter': play('out'); hud.banner('Gutter ball', '', '#cfe4de'); break;
       case 'slip': play('boing'); hud.banner('Slipped!', '', '#ffd23f', 1100); break;
@@ -187,7 +190,10 @@ class BowlingView {
     else if (b.st === 'aim') v.m.quaternion.slerp(q.setFromAxisAngle(axis.set(0, 1, 0), Math.sin(time) * 0.4), 1 - Math.exp(-dt * 6));
     v.x = x;
     v.z = z;
-    v.g.position.set(x, y + BALL_R + (b.st === 'aim' && !b.a ? Math.abs(Math.sin(time * 5)) * 0.12 : 0), z);
+    // With a phone as the arm, the ball hangs on that arm: back and up beside you, so the pins stay in sight, and forwards again.
+    const arm = b.w === null || b.w === undefined ? 0 : Math.max(-1.25, Math.min(0.5, same && a.w !== null && a.w !== undefined ? lerp(a.w, b.w, alpha) : b.w));
+    v.arm = b.st === 'aim' ? (v.arm ?? 0) + (arm - (v.arm ?? 0)) * (1 - Math.exp(-dt * 25)) : 0;
+    v.g.position.set(x + Math.min(1.3, Math.max(0, -Math.sin(v.arm)) * 1.4), y + BALL_R + ARM * (1 - Math.cos(v.arm)) + (b.st === 'aim' && !b.a ? Math.abs(Math.sin(time * 5)) * 0.12 : 0), z - ARM * Math.sin(v.arm));
 
     // the pins
     const downA = new Map(a.p.map((p) => [p[0], p]));

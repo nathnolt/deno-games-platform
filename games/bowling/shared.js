@@ -6,14 +6,14 @@ export { COLORS };
 export const meta = {
   id: 'bowling',
   name: 'Monkey Bowling',
-  description: 'Take turns on one jungle lane. Curve the ball while it rolls. A strike leaves a banana peel for the player in the lead.',
+  description: 'Your phone is the bowling arm: swing it and let go. Tilt it to curve the ball. A strike leaves a banana peel for the player in the lead.',
   minPlayers: 1,
   maxPlayers: 8,
   seatNames: COLOR_NAMES,
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'First the arrows choose your place on the lane. Then press Aim: the arrows turn, and you hold the button for power. While it rolls, the arrows curve the ball.', botSeats: 2 },
+  phone: { how: 'Tilt your phone to choose your place. Hold your thumb on the screen, turn to aim, swing your arm and lift your thumb. Keep hold of the phone! While the ball rolls, tilt to curve it. Without a movement sensor you get buttons.', botSeats: 2 },
   settings: [
     { type: 'select', key: 'frames', label: 'Frames', default: '5', options: [{ value: '3', label: '3 (quick)' }, { value: '5', label: '5' }, { value: '10', label: '10 (full game)' }] },
     { type: 'number', key: 'shotTime', label: 'Seconds per throw', min: 10, max: 60, step: 5, default: 30 },

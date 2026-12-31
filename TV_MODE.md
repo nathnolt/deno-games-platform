@@ -84,7 +84,7 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 | **Monkey Mortars** (`mortars`) | 2-8, turns | artillery in 6 generated, destructible worlds (jungle, canyon, ice, volcano, moon, cave) with their own gravity, grip and wind; 12 weapons and tools, crates, rising water |
 | **Slot Racers** (`racing`) | 1-8, all at once | digital slot cars on 5 tracks with 4 lanes: a speed lever that stays where you put it, two lane buttons. A red sign means too fast for the next corner; optional fuel |
 | **Monkey Golf** (`golf`) | 1-8, turns | 51 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them, 9 per game (or 3, 6, 18), from easier to harder and different every time; geysers, trampolines, wormholes, wind; 4 clubs, a map, 6 power-ups |
-| **Monkey Bowling** (`bowling`) | 1-8, turns | curve the ball after the throw; a strike leaves a peel for the leader |
+| **Monkey Bowling** (`bowling`) | 1-8, turns | the phone is the bowling arm: tilt for your place, thumb down, turn to aim, swing, lift the thumb, tilt to curve; a strike leaves a peel for the leader. Buttons for phones that cannot |
 | **Monkey Billiards** (`billiards`) | 1-8, turns | nine-ball, or a points race |
 
 - New golf hole: add an entry to a world's list (`ISLANDS`, `FROST`, `VOLCANO`, `MOON`) in `games/golf/course.js`, or to the harder ones in `holes2.js`. The place in the list is how hard it is, games pick from it by themselves. Walls appear by themselves. `tests/monkeys.test.js` checks that it can be finished.
@@ -101,6 +101,8 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 - **Does your TV work? Open `/check` on it** (also a link on the start page). It lights up every button of the remote you press, plays a tune and music and measures that sound really comes out, and checks 3D and the connection.
 - Sound: browsers stay silent until somebody presses something. The press on **TV game** counts, so start at `/`. A TV that opens `/tv` directly says so and needs one press of OK. Music always fades in.
 - Remote: arrows, OK and Back do everything. Left from the first column: music and full screen. OK or Back during a game: carry on, music, or all games. Remotes that move a pointer can click everything. The codes of the brands are in `client/remote.js`; if `/check` shows a button as "not used", add its name or code there.
+- **Swinging in Monkey Bowling needs https**: phones do not share their movement with http pages (then the phone says so and shows buttons). An iPhone, and newer versions of Chrome, ask the owner once, after a tap on "Turn on swinging". Hold on tight: only the thumb lets go. If an iPhone asks "Undo typing?" after a swing, that is its own shake function: Settings, Accessibility, Touch, Shake to Undo.
+- How hard, how far and how crooked a swing may be: the numbers at the top of `games/bowling/swing.js`. Another game that wants movement can use `client/motion.js`.
 - Phones only keep their screen on by themselves on **https** pages. On plain http a phone may lock between turns; it reconnects when unlocked.
 - iPhones have no vibration in the browser, so the "your turn" buzz is Android only. The phone also turns bright, and the TV says it.
 - TVs: the page needs a browser from about 2021 (import maps). Older sets get a message; use a laptop with HDMI, or an Android TV / Fire TV stick.

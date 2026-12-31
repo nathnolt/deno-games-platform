@@ -39,6 +39,8 @@ class Bowling {
     l.ball = newBall();
     l.ball.x = (l.x ?? 0) * MAX_X; // where you stood last time
     l.aim = null;
+    l.arm = null;
+    l.weakAt = undefined;
     l.steer = 0;
     l.state = scoreSheet(l.rolls, this.frames).done ? 'done' : 'aim';
     l.timer = this.s.shotTime;
@@ -47,8 +49,13 @@ class Bowling {
 
   // ── GameInstance ──
   onInput(id, data) {
+    if (!data || typeof data !== 'object') return;
+    const own = this.lanes.get(this.slotOf.get(id));
+    if (own && typeof data.gyro === 'boolean') own.gyro = data.gyro; // only for what the TV says and shows
     const l = this.#mine(id);
-    if (!l || !data || typeof data !== 'object') return;
+    if (!l) return;
+    if (l.state === 'aim' && (data.arm === null || finite(data.arm))) l.arm = data.arm === null ? null : round2(clamp(data.arm, -3, 3));
+    if (l.state === 'aim' && data.weak === true && this.phase === 'play' && l.timer < (l.weakAt ?? Infinity) - 0.5) { l.weakAt = l.timer; this.events.push(['weak', l.slot, 0]); }
     if (finite(data.steer)) l.steer = clamp(data.steer, -1, 1);
     if (finite(data.place) && l.state === 'aim') { l.x = clamp(data.place, -1, 1); l.ball.x = l.x * MAX_X; l.aim = null; }
     if (data.aim === null) l.aim = null;
@@ -93,6 +100,7 @@ class Bowling {
     if (power < 0.03) return void (l.aim = null);
     throwBall(l.ball, angle, power);
     l.aim = null;
+    l.arm = null;
     l.steer = 0;
     l.state = 'roll';
     l.timer = 5;
@@ -178,7 +186,7 @@ class Bowling {
     this.events = [];
     const l = this.lanes.get(this.turn);
     return {
-      ph: this.phase, turn: this.turn, st: l.state, tl: Math.max(0, Math.ceil(l.timer)), a: l.aim,
+      ph: this.phase, turn: this.turn, st: l.state, tl: Math.max(0, Math.ceil(l.timer)), a: l.aim, g: l.gyro ? 1 : 0, w: l.arm, // w: how far the arm with the phone has swung
       b: [round2(l.ball.x), round2(l.ball.y), round2(l.ball.z)],
       m: l.pins.reduce((m, p) => m | (p.gone ? 0 : 1 << p.i), 0), // pins on the lane
       p: l.pins.filter((p) => p.fall && !p.gone).map((p) => [p.i, round2(p.x), round2(p.z), round2(p.fall), round2(p.dir)]), // fallen or falling

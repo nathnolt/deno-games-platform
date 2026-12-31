@@ -63,6 +63,25 @@ for (const t of TRACKS) {
   b.until(() => b.s.b[2] < -8);
   ok(Math.abs(b.s.b[0] + 0.84) < 0.1, 'bowling: thrown from there, straight on');
 }
+{ // the phone as an arm
+  const b = make(bowling);
+  b.in({ gyro: true });
+  b.until(() => b.g.padState('a').can);
+  b.in({ aim: [0, 0], arm: -1.2 });
+  b.run(0.1);
+  ok(b.s.g === 1 && b.s.w === -1.2, 'bowling: the TV sees the arm of the phone go back');
+  for (let i = 0; i < 20; i++) b.in({ aim: null, arm: null, weak: true });
+  b.run(0.1);
+  ok(b.s.st === 'aim' && b.s.w === null && b.ev.filter((e) => e[0] === 'weak').length === 1, 'bowling: too weak: said once, nothing thrown');
+  b.in({ arm: 'x', gyro: 7, weak: 1 });
+  b.in({ arm: Infinity });
+  b.in({ aim: [0, 0], arm: 99 });
+  b.run(0.1);
+  ok(b.s.w === 3, 'bowling: strange values do no harm');
+  b.in({ shoot: [0, 1] });
+  b.run(0.1);
+  ok(b.s.st === 'roll' && b.s.w === null, 'bowling: thrown, the arm is done');
+}
 { // spin: the same straight shot with follow, without, and with draw
   const end = (y) => {
     const b = make(billiards);

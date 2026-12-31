@@ -43,6 +43,7 @@ for (const [i, w] of WEAPONS.entries()) {
   const [x0, y0, craters] = [me.x, me.y, b.g.craters.length];
   b.g.onInput('a', { w: i });
   b.g.onInput('a', { point: ((a) => (in_ > 0 ? a : Math.PI - a))(['mole', 'nuts'].includes(w.id) ? 0.7 : w.id === 'club' ? 0 : -0.7) });
+  if (w.id === 'mango') carve(b.g.map, me.x + in_ * 6, me.y + 14, 3); // sometimes a rock floats exactly there, and nobody can land in a rock
   if (w.use === 'target') b.g.onInput('a', { cursor: [in_ * 6, 14] });
   b.g.onInput('a', { fire: 1 });
   if (w.use === 'power') { b.run(0.5); if (!(b.g.snapshot().pw > 0.2)) throw new Error(`FAILED: ${w.id} charges`); b.g.onInput('a', { fire: 0 }); }

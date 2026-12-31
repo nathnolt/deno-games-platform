@@ -44,7 +44,7 @@ A restart ends the parties and matches that are being played: they live in memor
 
 ## https
 
-Use it: phones only keep their screen on during a game on https pages. With a domain that points at the server, install
+Use it: phones only share their movement (swinging in Monkey Bowling) and only keep their screen on during a game on https pages. With a domain that points at the server, install
 [Caddy](https://caddyserver.com/docs/install), put `deploy/Caddyfile` in `/etc/caddy/Caddyfile` with your own domain in it, and
 `sudo systemctl reload caddy`. Open ports 80 and 443 in the firewall; 9001 can then stay closed to the outside.
 
