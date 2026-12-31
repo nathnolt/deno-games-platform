@@ -4,7 +4,7 @@
 //   cam may change from frame to frame
 import { SMALL, SPHERE, THREE, banana, islet, mat, palm, part, rock } from '../../client/stage3d.js';
 import { play } from '../../client/sfx.js';
-import { ARCH, COLORS, CUP, FLAP, LEAP, VINES, WALK } from './shared.js';
+import { ARCH, COLORS, CUP, FLAP, RUN, VINES, WALK } from './shared.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const box = (g, w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
@@ -321,50 +321,117 @@ export const PROPS1 = {
     };
   },
 
-  leap(stage, g) {
-    const pads = [];
-    let deep = 13;
-    const pad = () => {
-      const p = new THREE.Group();
-      box(p, 2, 0.5, deep, mat('#7fd957'), 0, -0.25, 0);
-      box(p, 1.8, 5, deep - 0.4, mat('#a86b3f', { flatShading: true }), 0, -2.9, 0);
-      g.add(p);
-      return p;
+  run(stage, g) {
+    const L = 64; // as much of the track as there is; what leaves on the left comes back on the right
+    const wood = [mat('#d99a4e'), mat('#ff9a2e'), mat('#e5484d')]; // low, middle, high: seen from far away
+    const slat = mat('#7a4a1c');
+    const thorn = mat('#a24fd6', { flatShading: true, emissive: '#4a1470', emissiveIntensity: 0.5 });
+    const tip = new THREE.MeshBasicMaterial({ color: '#ff3d8b' });
+    const beam = mat('#5b3a22', { flatShading: true });
+    const spike = new THREE.ConeGeometry(0.42, 1.1, 5).rotateX(Math.PI);
+    let deep = 0;
+    let lanes = [];
+    let track = null;
+    let stone = null;
+    const scenery = [];
+    const things = new Map(); // id -> what stands or hangs there
+    const flying = [];
+    const build = (snap) => {
+      lanes = snap.p.map((p) => [p[0], p[3]]);
+      deep = lanes.length * RUN.lane + 1;
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const x = c.getContext('2d');
+      x.fillStyle = '#8fdf60'; x.fillRect(0, 0, 64, 64);
+      x.fillStyle = '#7ccf50'; x.fillRect(0, 0, 32, 64);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping;
+      t.repeat.set(L / 5, 1);
+      t.colorSpace = THREE.SRGBColorSpace;
+      track = new THREE.Mesh(new THREE.PlaneGeometry(L, deep + 6).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: t }));
+      track.position.z = -2.2;
+      track.receiveShadow = true;
+      g.add(track);
+      box(g, L, 0.9, deep + 5.8, mat('#a86b3f'), 0, -0.5, -2.2);
+      for (let i = 0; i < 9; i++) {
+        const o = i % 3 === 2 ? rock(0.7 + Math.random() * 0.6) : palm(3.4 + Math.random() * 1.6);
+        o.position.z = -deep / 2 - 2 - Math.random() * 1.6;
+        o.userData.at = (i / 9) * L;
+        scenery.push(o);
+        g.add(o);
+      }
+      stone = new THREE.Group();
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, deep + 0.6, 11).rotateX(Math.PI / 2), mat('#8f8a86', { flatShading: true }));
+      s.castShadow = true;
+      stone.add(s);
+      for (let i = 0; i < 11; i++) for (const z of [-0.3, 0, 0.3]) stone.add(part(SMALL, mat('#6d6763', { flatShading: true }), Math.cos(i * 0.571) * 2.2, Math.sin(i * 0.571) * 2.2, z * deep + (i % 2) * 0.4, 0.42));
+      stone.position.y = 2.3;
+      g.add(stone);
     };
-    const bars = new Map();
-    let from = null; // where the camera is
-    const known = new Map(); // x -> half width of every platform seen so far
-    const cam = [[2.5, 5, 10], [2.5, 0.3, 0]];
-    known.set(0, 1.3);
+    const thing = (kind) => {
+      const o = new THREE.Group();
+      const [lo, hi] = RUN.kinds[kind];
+      o.piles = new Map();
+      if (lo) {
+        const level = Math.round(lo / 0.65) - 1;
+        for (const [slot, z] of lanes) {
+          const pile = new THREE.Group();
+          for (let i = 0; i <= level; i++) {
+            const h = lo / (level + 1);
+            box(pile, 0.62, h - 0.03, RUN.lane - 0.12, wood[level], 0, h * (i + 0.5), 0);
+            box(pile, 0.66, 0.09, RUN.lane - 0.08, slat, 0, h * (i + 0.5), 0);
+          }
+          pile.position.z = z;
+          o.piles.set(slot, pile);
+          o.add(pile);
+        }
+      }
+      if (hi) {
+        const top = hi + 1.15;
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, deep + 1.4, 7).rotateX(Math.PI / 2), beam);
+        b.position.y = top;
+        b.castShadow = true;
+        o.add(b);
+        for (const s of [-1, 1]) cyl(o, 0.12, 0.15, top, beam, 0, top / 2, s * (deep / 2 + 0.55), 7);
+        for (let i = 0, n = lanes.length * 2 + 1; i < n; i++) {
+          const z = (i / (n - 1) - 0.5) * (deep - 0.5);
+          o.add(part(spike, thorn, 0, hi + 0.55, z, 1), part(spike, tip, 0, hi + 0.2, z, 0.42));
+        }
+      }
+      return o;
+    };
     return {
-      noShade: true,
-      cam,
-      frame({ b, snap }, dt, t, { at }) {
-        if (!pads.length) { deep = snap.p.length * 1.55 + 0.8; cam[0][1] = 3.6 + deep * 0.32; cam[0][2] = 8.4 + deep * 0.42; }
-        if (!known.has(b.x)) known.set(b.x, 1);
-        known.set(Math.round((b.x + b.d) * 100) / 100, b.r);
-        const near = [...known].filter(([x]) => Math.abs(x - b.x) < 24);
-        while (pads.length < near.length) pads.push(pad());
-        pads.forEach((p, i) => { p.visible = i < near.length; if (p.visible) { p.position.x = near[i][0]; p.scale.x = near[i][1]; } });
-        from ??= b.x;
-        from += (b.x - from) * Math.min(1, dt * 3);
-        cam[0][0] = from + 3.4;
-        cam[1][0] = from + 3.4;
-        const on = new Map(b.c);
-        for (const [slot, m] of bars) m.visible = on.has(slot);
-        for (const [slot, ch] of b.c) {
-          let m = bars.get(slot);
-          if (!m) { m = new THREE.Group(); m.add(part(new THREE.BoxGeometry(1, 0.26, 0.05).translate(0.5, 0, 0), plain('#16302f'), 0, 0, 0, 1)); m.fill = part(new THREE.BoxGeometry(1, 0.18, 0.07).translate(0.5, 0, 0), plain('#7ef05a'), 0, 0, 0.01, 1); m.add(m.fill); m.children[0].scale.x = 1.7; g.add(m); bars.set(slot, m); m.visible = true; }
-          const p = at(slot);
-          if (p) m.position.set(p.x - 0.85, p.y + 2.1, p.z);
-          m.fill.scale.x = Math.max(0.02, ch * 1.7);
-          m.fill.material.color.setHSL(0.33 - ch * 0.33, 1, 0.55);
+      cam: [[0.3, 9, 18.4], [0.3, 2.5, 0]],
+      frame({ a, b, alpha, snap }, dt) {
+        if (!track) build(snap);
+        const s = lerp(a.s, b.s, alpha);
+        track.material.map.offset.x = (s / 5) % 1;
+        for (const o of scenery) o.position.x = ((((o.userData.at - s) % L) + L) % L) - L / 2;
+        stone.position.x = lerp(a.e, b.e, alpha) - 1.9;
+        stone.rotation.z = -s / 2.3;
+        const old = new Map(a.o.map((o) => [o[0], o[2]]));
+        for (const [id, kind, x] of b.o) {
+          let o = things.get(id);
+          if (!o) { o = thing(kind); things.set(id, o); g.add(o); }
+          o.position.x = lerp(old.get(id) ?? x, x, alpha);
+        }
+        for (const [id, o] of things) if (!b.o.some((q) => q[0] === id)) { things.delete(id); stage.drop(o); g.remove(o); }
+        for (let i = flying.length - 1; i >= 0; i--) { // crates that somebody ran into
+          const f = flying[i];
+          f.vy -= 24 * dt;
+          f.o.position.x += f.vx * dt;
+          f.o.position.y += f.vy * dt;
+          f.o.rotation.z -= dt * 7;
+          if (f.o.position.y < -8) { f.o.visible = false; flying.splice(i, 1); }
         }
       },
-      event(e, { hud, at, stage: st }) {
-        if (e[0] === 'land') play('move');
-        if (e[0] === 'wet') { play('splash'); const p = at(e[1]); if (p) st.burst(p.x, -4.6, p.z, ['#ffffff', '#bff1ff'], 14, 7); }
-        if (e[0] === 'again') hud.banner('Nobody made it!', 'once more', '#ffd37a', 1300);
+      event(e, { at, stage: st }) {
+        if (e[0] !== 'crash') return;
+        play('hit', 0.8);
+        const p = at(e[1]);
+        if (p) st.burst(p.x + 0.4, p.y + (e[3] ? 1.7 : 0.6), p.z, e[3] ? ['#7b3fa0', '#ff5fa2', '#ffffff'] : ['#d99a4e', '#7a4a1c', '#ffffff'], 12, 6);
+        const pile = e[3] ? null : things.get(e[2])?.piles.get(e[1]);
+        if (pile) flying.push({ o: pile, vx: 7, vy: 8 });
       },
     };
   },

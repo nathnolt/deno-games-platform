@@ -1,6 +1,6 @@
 import { minigames } from '../games/minigames/server.js';
 import { onebutton } from '../games/onebutton/server.js';
-import { GAME_IDS, LEAP, ONE_IDS } from '../games/minigames/shared.js';
+import { GAME_IDS, ONE_IDS, RUN } from '../games/minigames/shared.js';
 import { defaultSettings } from '../shared/settings.js';
 
 const ok = (c, m) => { if (!c) throw new Error(`FAILED: ${m}`); console.log(`ok  - ${m}`); };
@@ -113,16 +113,32 @@ const people = (only) => {
   ok(!b.out(0) && b.out(1) && b.g.players[0].lv === lv, 'fill it up: hold to pour, let go to stop, nearest to the line wins');
 }
 {
-  const b = people('leap');
-  b.until(() => b.s.w.st === 1);
-  b.g.g.w.d = 5; // far enough that hardly a jump is no good
-  b.press('a'); b.press('b');
-  b.run(0.1);
-  b.free('b'); // hardly a jump
-  b.until(() => LEAP.min + b.g.players[0].ch * (LEAP.max - LEAP.min) >= b.g.g.w.d - 0.1);
-  b.free('a');
-  b.until(() => b.result || b.out(1), 20);
-  ok(b.out(1) && !b.out(0), 'long leap: hold longer to get further, too short is wet');
+  const jump = (sec) => { // how high, and how far behind somebody who does not jump
+    const b = people('run');
+    b.g.g.w.list = [{ id: 999, kind: 0, s: 1e6 }]; // an empty track
+    b.g.g.w.next = 1e6;
+    b.run(4);
+    const [me, you] = ['a', 'b'].map((id) => b.g.g.players.find((p) => p.id === id));
+    let top = 0;
+    b.press('a');
+    for (let t = 0; t < 2; t += 1 / 30) { if (t >= sec) b.free('a'); b.run(1 / 30); top = Math.max(top, me.y); }
+    return [top, you.s - me.s];
+  };
+  const [low, mid, high] = [0.1, 0.2, 0.7].map(jump);
+  ok(low[0] > 0.8 && low[0] < 1.3 && mid[0] > low[0] + 0.4 && high[0] > mid[0] + 0.6, `jungle dash: hold longer, jump higher (${[low, mid, high].map((v) => v[0].toFixed(1)).join(', ')})`);
+  ok(low[1] > 0.4 && mid[1] > low[1] + 0.2 && high[1] > mid[1] + 0.4, `jungle dash: and lose more ground (${[low, mid, high].map((v) => v[1].toFixed(1)).join(', ')})`);
+}
+{
+  // every kind of obstacle has a height that is right, and some that are not
+  const at = (kind, y) => { const [lo, hi] = RUN.kinds[kind]; return !(lo && y < lo - 0.12) && !(hi && y + RUN.tall > hi); };
+  const heights = [0, 1, 1.75, 2.9];
+  const right = RUN.kinds.map((_, k) => heights.map((y) => (at(k, y) ? 1 : 0)).join(''));
+  ok(right.join(' ') === '0111 0011 0001 1000 0100 0010', `jungle dash: standing, low, middle, high (${right.join(' ')})`);
+  const b = people('run');
+  b.until(() => b.ev.some((e) => e[0] === 'crash'));
+  ok(b.ev.some((e) => e[0] === 'crash' && e[3] === 0), 'jungle dash: running into the crates');
+  b.until(() => b.result || b.out(0) || b.out(1), 60);
+  ok(b.g.g.t < 60, 'jungle dash: the stone gets whoever does not jump');
 }
 {
   const b = people('snatch');

@@ -20,12 +20,12 @@ export const GAMES = {
   ducks: { name: 'Duck Count', how: 'One press for every duck. Only ducks!', control: 'tap', button: 'One more duck' },
   flap: { name: 'Flap Flap', how: 'Every press is a flap. Stay in the air', control: 'tap', button: 'Flap' },
   fill: { name: 'Fill It Up', how: 'Hold to pour, let go at the line', control: 'hold', button: 'Hold to pour' },
-  leap: { name: 'Long Leap', how: 'Hold for a longer jump, then let go', control: 'hold', button: 'Hold, then let go' },
+  run: { name: 'Jungle Dash', how: 'Hold to jump higher. High is slow!', control: 'hold', button: 'Jump' },
   snatch: { name: 'Banana Snatch', how: 'Press when you see a banana. Only a banana!', control: 'tap', button: 'Mine!' },
 };
 /** The two collections made of these: with a stick (this game), and with one button (games/onebutton). */
 export const GAME_IDS = ['rope', 'tiles', 'sumo', 'log', 'rain', 'trails', 'colors', 'freeze'];
-export const ONE_IDS = ['rope', 'freeze', 'archers', 'ducks', 'flap', 'fill', 'leap', 'snatch'];
+export const ONE_IDS = ['rope', 'freeze', 'archers', 'ducks', 'flap', 'fill', 'run', 'snatch'];
 
 /** @type {import('../../shared/settings.js').GameMeta} */
 export const meta = {
@@ -59,6 +59,9 @@ export const ARCH = { w: 31, r: 1.15, g: 13, sea: -3.4 };
 export const WALK = { x: 13, z: 5.2, kinds: ['ducks', 'geese', 'chicks', 'penguins', 'pigs'], one: ['duck', 'goose', 'chick', 'penguin', 'pig'], twins: [2, 0, 0, 1, 2] }; // twins: what looks most like it
 export const FLAP = { x: 17, top: 10.5, r: 0.8 };
 export const CUP = { h: 2 };
-export const LEAP = { min: 1.4, max: 8.4, time: 1.35 };
+// Jungle Dash. x0: where the first runner is on the screen. A jump starts with speed `jump`; letting go takes the speed out of it (`cut`), so
+// holding is height: 0.1 s = 1.0, 0.2 s = 1.7, 0.3 s = 2.3, all the way = 2.9. `air`: how much slower everybody is off the ground.
+// kinds: [top of what stands there, bottom of what hangs there], 0 = nothing. The last one lies between "too low" and "too high".
+export const RUN = { x0: 1, lane: 1.2, jump: 9, up: 14, down: 24, cut: 2.4, tap: 0.09, air: 2, tall: 1.55, kinds: [[0.6, 0], [1.3, 0], [2, 0], [0, 2], [0.6, 3.2], [1.3, 4]] };
 export const PANIC = { n: 6, m: 4, size: 2.7, colors: ['#ff5a4f', '#3d9bff', '#3ecf6b', '#ffc93c', '#b06bff'], names: ['RED', 'BLUE', 'GREEN', 'YELLOW', 'PURPLE'] };
 export const TRACK = { from: -11, to: 9.5 };

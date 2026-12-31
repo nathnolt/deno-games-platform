@@ -3,7 +3,7 @@
 //   press(g, p), release(g, p)   the button; bots use g.press(p) and g.release(p)
 //   pad(g, p)               what the phone shows: { b: text on the button, on: is it my turn to press, n: a number }
 //   max                     seconds before the round is stopped (default: see server.js)
-import { ARCH, CUP, FLAP, LEAP, PR, VINES, WALK } from './shared.js';
+import { ARCH, CUP, FLAP, PR, RUN, VINES, WALK } from './shared.js';
 
 const TAU = Math.PI * 2;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -359,66 +359,92 @@ export const ARENAS1 = {
   },
 
   /** Hold for a longer jump, let go. Too short or too far is wet. */
-  leap: {
+  /**
+   * Everybody runs, side by side at first. A jump costs speed, a high one more, and running into something a lot more.
+   * p.s and o.s are places along the track; w.s is the place that is at x = 0 on the screen. The stone behind (w.e) comes closer and closer.
+   */
+  run: {
     own: true,
+    max: 90,
     start(g) {
-      g.players.forEach((p, i) => { p.x = 0; p.z = (i - (g.players.length - 1) / 2) * 1.55; p.face = 0; });
-      g.w = { x: 0, n: 0, st: 0, left: 1.2 };
-      this.wave(g);
+      g.players.forEach((p, i) => Object.assign(p, { x: RUN.x0, z: (i - (g.players.length - 1) / 2) * RUN.lane, s: RUN.x0, face: 0, stun: 0, on: false, up: 0, want: -9, past: 0, plan: null, vx: 0 }));
+      g.w = { s: 0, e: -13.4, list: [], n: 0, next: 17, v: 3 };
+      this.fill(g);
     },
-    wave(g) {
+    /** New obstacles, a good way ahead. The first ones explain themselves: two low, a middle one, one that hangs, a high one. */
+    fill(g) {
       const w = g.w;
-      w.n++;
-      Object.assign(w, { st: 0, left: w.n === 1 ? 1.2 : 0.7, d: 2.4 + g.rnd() * (LEAP.max - 3), r: Math.max(0.12, 1.15 - w.n * 0.12) });
-      for (const p of alive(g)) Object.assign(p, { x: w.x, y: 0, ch: 0, on: false, fly: null, miss: false, goal: null, home0: true });
+      while (w.next < w.s + 26) {
+        const k = w.n;
+        const kind = k < 6 ? [0, 0, 1, 3, 2, 0][k] : [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5][Math.floor(g.rnd() * 11)];
+        w.list.push({ id: ++w.n, kind, s: w.next });
+        w.next += Math.min(11, 7 + w.n * 0.11) * (Math.max(1.25, 1.75 - w.n * 0.014) + g.rnd() * 0.45); // seconds between two of them
+      }
+      while (w.list[0].s < w.s - 22) w.list.shift();
     },
-    press(g, p) { if (g.w.st === 1 && !p.fly && !p.on) { p.on = true; p.ch = 0; } },
-    release(g, p) {
-      if (!p.on) return;
-      p.on = false;
-      p.fly = { t: 0, d: LEAP.min + p.ch * (LEAP.max - LEAP.min) };
+    press(g, p) { p.want = g.t; this.hop(g, p); },
+    hop(g, p) {
+      if (p.y > 0 || p.stun > 0 || p.on) return;
+      Object.assign(p, { on: true, up: 0, y: 0.001, vy: RUN.jump, want: -9 });
       g.ev('jump', p.slot);
     },
+    release(g, p) { p.want = -9; },
     step(g, dt) {
       const w = g.w;
-      w.left -= dt;
       const up = alive(g);
+      w.v = Math.min(7 + g.t * 0.08, 11) * clamp(0.45 + g.t * 0.3, 0, 1);
+      const first = Math.max(...up.map((p) => p.s));
       for (const p of up) {
-        if (p.on) { p.ch += dt / LEAP.time; if (p.ch >= 1) { p.ch = 1; g.release(p); } }
-        const f = p.fly;
-        if (!f || f.done) { if (p.miss) p.y = Math.max(-4.5, p.y - dt * 9); continue; }
-        f.t += dt / 0.62;
-        p.x = w.x + f.d * Math.min(1, f.t);
-        p.y = Math.sin(Math.min(1, f.t) * Math.PI) * (1 + f.d * 0.28);
-        if (f.t < 1) continue;
-        f.done = true;
-        p.y = 0;
-        p.miss = Math.abs(f.d - w.d) > w.r + 0.2;
-        g.ev(p.miss ? 'wet' : 'land', p.slot);
+        p.stun = Math.max(0, p.stun - dt);
+        if (p.y > 0) {
+          p.up += dt;
+          if (p.on && !p.hold && p.up >= RUN.tap) { p.on = false; p.vy = Math.min(p.vy, RUN.cut); } // let go: no higher than this
+          if (p.vy <= 0) p.on = false;
+          p.vy -= (p.vy > 0 ? RUN.up : RUN.down) * dt;
+          p.y += p.vy * dt;
+          if (p.y <= 0) { p.y = p.vy = 0; p.on = false; }
+        }
+        if (p.y === 0 && p.hold && g.t - p.want < 0.25) this.hop(g, p); // pressed just before landing
+        const v = p.stun > 0 ? w.v * 0.35 : p.y > 0 ? w.v - RUN.air : w.v + (first - p.s > 1 ? 0.2 : 0);
+        p.s += v * dt;
+        p.vx = v; // for the legs
+        p.dash = p.stun; // bends forward
+        for (const o of w.list) {
+          if (o.id <= p.past) continue;
+          const d = p.s - o.s;
+          if (d < -0.5) break;
+          if (d > 0.5) { p.past = o.id; continue; }
+          const [lo, hi] = RUN.kinds[o.kind];
+          const low = lo && p.y < lo - 0.12;
+          if (!low && !(hi && p.y + RUN.tall > hi)) continue;
+          p.past = o.id;
+          p.stun = 0.55;
+          p.on = false;
+          p.want = -9;
+          p.vy = Math.min(p.vy, low ? 0 : -4);
+          g.ev('crash', p.slot, o.id, low ? 0 : 1);
+        }
       }
-      if (w.st === 1 && up.every((p) => p.fly?.done)) w.left = Math.min(w.left, 0);
-      if (w.left > 0) return;
-      if (w.st === 0) { w.st = 1; w.left = 5.5; return; }
-      if (w.st === 1) {
-        for (const p of up) if (p.on) g.release(p); else if (!p.fly) { p.fly = { t: 0, d: LEAP.min }; }
-        if (up.some((p) => !p.fly.done)) { w.left = 0.05; return; }
-        w.st = 2;
-        w.left = 1;
-        return;
-      }
-      const good = up.filter((p) => !p.miss);
-      if (good.length || g.players.length === 1) { for (const p of up) if (p.miss) g.out(p, 'fall'); if (good.length) w.x += w.d; } else g.ev('again');
-      this.wave(g);
+      w.s += (w.v + (first - RUN.x0 - w.s) * 1.5) * dt;
+      w.e = -13.4 + Math.max(0, g.t - 6) * 0.24;
+      for (const p of up) { p.x = p.s - w.s; if (p.x < w.e) toss(g, p, 'stone', 3); }
+      this.fill(g);
     },
     bot(g, p) {
       const w = g.w;
-      if (w.st !== 1 || p.fly) return;
-      p.goal ??= [5.2 - g.rnd() * 1.3, clamp((w.d - LEAP.min) / (LEAP.max - LEAP.min) + spread(g) * 0.23 * g.skill, 0, 1)];
-      if (!p.on && w.left < p.goal[0]) g.press(p);
-      if (p.on && p.ch >= p.goal[1]) g.release(p);
+      const o = w.list.find((q) => q.id > p.past);
+      if (!o || p.stun > 0) return;
+      if (p.plan?.id !== o.id && p.y === 0) { // how long to hold, and when to go
+        const slip = g.rnd() < 0.07 * g.skill * g.skill;
+        const hold = [0.09, 0.19, 0.33, 0, 0.09, 0.2][o.kind] + (o.kind === 3 ? 0 : Math.abs(spread(g)) * 0.14 * g.skill) + (slip ? 0.25 : 0);
+        p.plan = { id: o.id, hold, go: (0.17 + hold) * (w.v - RUN.air) + spread(g) * 0.17 * g.skill * w.v };
+      }
+      if (p.on || p.y > 0) { if (p.hold && p.up >= (p.plan?.hold ?? 0)) g.release(p); return; }
+      if (p.plan?.id === o.id && p.plan.hold && o.s - p.s < p.plan.go && !p.hold) g.press(p);
+      else if (p.hold) g.release(p);
     },
-    snap: (g) => ({ x: r2(g.w.x), d: r2(g.w.d), r: r2(g.w.r), st: g.w.st, l: Math.ceil(g.w.left), c: g.players.filter((p) => !p.out && p.on).map((p) => [p.slot, r2(p.ch)]) }),
-    pad: (g, p) => ({ on: g.w.st === 1 && !p.fly, b: p.fly ? 'Hop!' : g.w.st === 1 ? 'Hold, then let go' : 'Get ready' }),
+    snap: (g) => ({ s: r2(g.w.s), e: r2(g.w.e), o: g.w.list.map((o) => [o.id, o.kind, r2(o.s - g.w.s)]) }),
+    pad: () => ({ on: true, b: 'Jump' }),
   },
 
   /** Something pops up. A banana: press at once, the slowest goes. Anything else: hands off. */

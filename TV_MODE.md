@@ -80,7 +80,7 @@ The view must work for a spectator (`ctx.me.slot === -1`) and show **everything*
 | Game | Players | One line |
 |---|---|---|
 | **Last Monkey Standing** (`minigames`) | 1-8, all at once | 8 mini-games: rope, crumbling floor, belly bump, spinning log, coconut rain, tangled vines, colour panic, sleepy gorilla |
-| **One Button Party** (`onebutton`) | 1-8, all at once | 8 games in which the whole phone screen is one button: bow duel, duck count, flap flap, fill it up, long leap, banana snatch, jump the rope, sleepy gorilla |
+| **One Button Party** (`onebutton`) | 1-8, all at once | 8 games in which the whole phone screen is one button: bow duel, duck count, flap flap, fill it up, jungle dash, banana snatch, jump the rope, sleepy gorilla |
 | **Monkey Mortars** (`mortars`) | 2-8, turns | artillery in 6 generated, destructible worlds (jungle, canyon, ice, volcano, moon, cave) with their own gravity, grip and wind; 12 weapons and tools, crates, rising water |
 | **Slot Racers** (`racing`) | 1-8, all at once | digital slot cars on 5 tracks with 4 lanes: a speed lever that stays where you put it, two lane buttons. A red sign means too fast for the next corner; optional fuel |
 | **Monkey Golf** (`golf`) | 1-8, turns | 51 holes in 4 worlds (islands, ice, lava, moon) or a tour through all of them, 9 per game (or 3, 6, 18), from easier to harder and different every time; geysers, trampolines, wormholes, wind; 4 clubs, a map, 6 power-ups |

@@ -7,7 +7,7 @@ export { COLORS };
 export const meta = {
   id: 'onebutton',
   name: 'One Button Party',
-  description: `${ONE_IDS.length} games for everybody, with one single button: a bow duel, counting ducks, flapping, pouring, leaping. The last one standing wins.`,
+  description: `${ONE_IDS.length} games for everybody, with one single button: a bow duel, counting ducks, flapping, pouring, a race over crates. The last one standing wins.`,
   minPlayers: 1,
   maxPlayers: 8,
   seatNames: COLOR_NAMES,
