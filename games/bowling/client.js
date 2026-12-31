@@ -4,10 +4,9 @@ import { play } from '../../client/sfx.js';
 import { SnapshotBuffer, lerp } from '../../shared/interp.js';
 import { SPHERE, Stage, THREE, islet, mat, monkey, monkeyBall, palm, part } from '../../client/stage3d.js';
 import { BALL_R, COLORS, LANE_L, LANE_W, PINS, PIN_H, PIN_R, meta, scoreSheet } from './shared.js';
-import { controls } from './pad.js';
+import { STEPS, controls } from './pad.js';
 
 const SEA = -2.2;
-const ARM = 1.9;
 const q = new THREE.Quaternion();
 const axis = new THREE.Vector3();
 const mark = (r, i, all) => (r === 10 && (i === 0 || all[i - 1] === 10 || (i === 2 && all[0] + all[1] === 10)) ? 'X' : i > 0 && all[i - 1] + r === 10 && !(i === 2 && all[0] + all[1] === 10) ? '/' : r === 0 ? '-' : String(r));
@@ -81,7 +80,16 @@ class BowlingView {
     this.peel.add(part(SPHERE, mat('#7a5a1c'), 0, 0.16, 0, 0.07, 0.13, 0.07));
     scene.add(this.peel);
     this.line = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.75, depthWrite: false }));
-    scene.add(this.line);
+    this.head = new THREE.Mesh(new THREE.CircleGeometry(0.42, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), this.line.material);
+    this.sides = new THREE.Group(); // two arrows beside the ball: it goes from side to side
+    const gold = new THREE.MeshBasicMaterial({ color: '#ffd23f' });
+    for (const d of [-1, 1]) { const o = new THREE.Mesh(new THREE.CircleGeometry(0.26, 3).rotateZ(d < 0 ? Math.PI : 0), gold); o.position.x = d * 0.95; this.sides.add(o); }
+    this.meter = new THREE.Group(); // the power, standing beside the ball
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 2.42).translate(0, 1.15, 0), new THREE.MeshBasicMaterial({ color: '#14201f' }));
+    this.fill = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 2.26).translate(0, 1.13, 0), new THREE.MeshBasicMaterial({ color: '#5fe08a' }));
+    this.fill.position.set(0, 0.02, 0.02);
+    this.meter.add(back, this.fill);
+    scene.add(this.line, this.head, this.sides, this.meter);
     this.crowd = new Map();
     this.balls = new Map();
     this.sheet = el('div', { class: 'bw-sheet' });
@@ -94,24 +102,19 @@ class BowlingView {
       .bw-frames div.now { background: var(--c); color: #14201f; }
       .bw-frames strong { display: block; min-height: 1.15em; }` }));
     if (ctx.me.slot >= 0) {
-      const mine = (st) => this.s?.ph === 'play' && this.s.turn === ctx.me.slot && this.s.st === st;
-      let at = 0;
-      const held = new Set();
-      const timer = setInterval(() => { const d = held.has('d') - held.has('a'); if (!d) return; if (mine('aim')) { at = Math.max(-1, Math.min(1, at + d * 0.045)); ctx.sendInput({ place: at }); } else if (mine('roll')) ctx.sendInput({ steer: d }); }, 33);
-      const keys = (e) => { const k = { KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd' }[e.code]; if (!k) return; if (e.type === 'keydown') held.add(k); else { held.delete(k); if (mine('roll')) ctx.sendInput({ steer: 0 }); } e.preventDefault(); };
+      const mine = () => this.s?.ph === 'play' && this.s.turn === ctx.me.slot && this.s.st === 'aim';
+      const keys = (e) => { if (e.code !== 'Space' && e.code !== 'Enter') return; e.preventDefault(); if (!e.repeat && mine()) ctx.sendInput({ press: 1 }); };
       addEventListener('keydown', keys);
-      addEventListener('keyup', keys);
-      this.offKeys = () => { clearInterval(timer); removeEventListener('keydown', keys); removeEventListener('keyup', keys); };
-      this.off = controls(this.hud.root, ctx.sendInput, () => mine('aim'), () => mine('roll'));
+      this.offKeys = () => removeEventListener('keydown', keys);
+      this.off = controls(this.hud.root, ctx.sendInput, mine);
     }
-    this.hud.banner('Monkey Bowling', ctx.me.slot >= 0 ? `${ctx.room.settings.frames} frames` : 'Hold your phone tight: only your thumb lets go', '#ffd37a', 2600);
+    this.hud.banner('Monkey Bowling', `${ctx.room.settings.frames} frames`, '#ffd37a', 2300);
   }
 
   onRoom(room) { this.hud.setNames(room); }
 
   onSnapshot(s) {
     this.s = s;
-    for (const e of s.ev) if (e[0] === 'throw') this.kmh = Math.round(15 + 20 * e[2]);
     this.buffer.push(s);
     for (const e of s.ev) setTimeout(() => !this.gone && this.#event(e), 75);
     const frames = Number(this.ctx.room.settings.frames);
@@ -119,7 +122,7 @@ class BowlingView {
     const total = (slot) => scoreSheet(s.r[slot], frames).total;
     this.hud.setPlayers(slots.map((slot) => ({ slot, value: total(slot), on: slot === s.turn && s.ph === 'play' })));
     const aim = s.ph === 'play' && s.st === 'aim';
-    this.hud.setTurn(s.ph === 'play' && s.st !== 'done' ? s.turn : -1, { hint: aim ? (s.turn === this.ctx.me.slot ? 'A D: your place. Pull back and let go' : s.g ? (s.a ? 'turn to aim, swing, let go' : 'tilt: your place. Then hold your thumb down') : s.a ? 'aiming' : 'choosing a place') : s.st === 'roll' ? (s.g ? `${this.kmh ?? ''} km/h. Tilt to curve` : 'curve it') : '', power: aim && s.a?.[1] ? s.a[1] : null, clock: aim ? s.tl : null });
+    this.hud.setTurn(s.ph === 'play' && s.st !== 'done' ? s.turn : -1, { hint: aim ? `${s.q + 1}. ${STEPS[s.q]}${s.turn === this.ctx.me.slot ? ': click or space' : ''}` : '', clock: aim ? s.tl : null });
     const key = `${s.turn}:${s.r[s.turn]}`;
     if (key !== this.sheetKey) { this.sheetKey = key; this.#sheet(s, frames); }
   }
@@ -137,8 +140,8 @@ class BowlingView {
     const { hud, stage } = this;
     switch (kind) {
       case 'turn': play('turn'); break;
+      case 'set': play('ok'); break;
       case 'throw': play('fire'); break;
-      case 'weak': hud.banner('Swing harder!', 'and lift your thumb while your arm goes forward', '#ffd37a', 1500); break;
       case 'pin': play('pin', b); break;
       case 'gutter': play('out'); hud.banner('Gutter ball', '', '#cfe4de'); break;
       case 'slip': play('boing'); hud.banner('Slipped!', '', '#ffd23f', 1100); break;
@@ -190,10 +193,7 @@ class BowlingView {
     else if (b.st === 'aim') v.m.quaternion.slerp(q.setFromAxisAngle(axis.set(0, 1, 0), Math.sin(time) * 0.4), 1 - Math.exp(-dt * 6));
     v.x = x;
     v.z = z;
-    // With a phone as the arm, the ball hangs on that arm: back and up beside you, so the pins stay in sight, and forwards again.
-    const arm = b.w === null || b.w === undefined ? 0 : Math.max(-1.25, Math.min(0.5, same && a.w !== null && a.w !== undefined ? lerp(a.w, b.w, alpha) : b.w));
-    v.arm = b.st === 'aim' ? (v.arm ?? 0) + (arm - (v.arm ?? 0)) * (1 - Math.exp(-dt * 25)) : 0;
-    v.g.position.set(x + Math.min(1.3, Math.max(0, -Math.sin(v.arm)) * 1.4), y + BALL_R + ARM * (1 - Math.cos(v.arm)) + (b.st === 'aim' && !b.a ? Math.abs(Math.sin(time * 5)) * 0.12 : 0), z - ARM * Math.sin(v.arm));
+    v.g.position.set(x, y + BALL_R + (b.st === 'aim' && b.q === 0 ? Math.abs(Math.sin(time * 9)) * 0.1 : 0), z);
 
     // the pins
     const downA = new Map(a.p.map((p) => [p[0], p]));
@@ -212,14 +212,26 @@ class BowlingView {
     this.peel.visible = !!b.k;
     if (b.k) this.peel.position.set(b.k[0], 0.02, b.k[1]);
 
-    // aiming
-    this.line.visible = b.ph === 'play' && b.st === 'aim';
-    if (this.line.visible) {
-      const [ang, pow] = b.a ?? [0, 0.12];
-      this.line.position.set(x, 0.02, 0.6);
+    // aiming: what still moves is bright, what has been chosen stays
+    const aim = b.ph === 'play' && b.st === 'aim';
+    this.line.visible = this.head.visible = aim;
+    this.meter.visible = aim && b.q === 2;
+    this.sides.visible = aim && b.q === 0;
+    if (aim) {
+      const step = same && a.q === b.q && a.st === 'aim';
+      const ang = b.q === 0 ? 0 : step ? lerp(a.a[0], b.a[0], alpha) : b.a[0];
+      const pow = step ? lerp(a.a[1], b.a[1], alpha) : b.a[1];
+      const len = b.q === 0 ? 2.4 : 10.5;
+      this.line.position.set(x, 0.02, 0.4);
       this.line.rotation.y = -ang;
-      this.line.scale.z = b.a ? 4 + pow * 10 : 1.4;
-      this.line.material.color.setHSL(0.33 - 0.33 * pow, 1, 0.6);
+      this.line.scale.z = len;
+      this.head.position.set(x + Math.sin(ang) * len, 0.02, 0.4 - Math.cos(ang) * len);
+      this.head.rotation.y = -ang;
+      this.line.material.color.set(b.q === 1 ? '#0fd3ff' : '#ffffff');
+      this.sides.position.set(x, BALL_R, 0.9);
+      this.meter.position.set(x + (x > 0.35 ? -1.25 : 1.25), 0.15, 0.9);
+      this.fill.scale.y = Math.max(0.001, pow);
+      this.fill.material.color.setHSL(0.33 - 0.33 * pow, 0.95, 0.52);
     }
     // camera: behind the ball, and along with it
     if (b.st === 'aim' || b.ph !== 'play') stage.glide([x * 0.55, 3, 7.6], [x * 0.3, 0.4, -6], this.started ? 3 : Infinity, dt);

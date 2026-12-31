@@ -6,17 +6,18 @@ export { COLORS };
 export const meta = {
   id: 'bowling',
   name: 'Monkey Bowling',
-  description: 'Your phone is the bowling arm: swing it and let go. Tilt it to curve the ball. A strike leaves a banana peel for the player in the lead.',
+  description: 'One button, three presses: your place, the direction, the power. A strike leaves a banana peel for the player in the lead.',
   minPlayers: 1,
   maxPlayers: 8,
   seatNames: COLOR_NAMES,
   seatColors: COLORS,
   tickRate: 30,
   soloSettings: {},
-  phone: { how: 'Tilt your phone to choose your place. Hold your thumb on the screen, turn to aim, swing your arm and lift your thumb. Keep hold of the phone! While the ball rolls, tilt to curve it. Without a movement sensor you get buttons.', botSeats: 2 },
+  phone: { how: 'The whole screen is one button. The ball goes from side to side: press to stop it. Then the direction, then the power. Three presses and it rolls.', botSeats: 2 },
   settings: [
     { type: 'select', key: 'frames', label: 'Frames', default: '5', options: [{ value: '3', label: '3 (quick)' }, { value: '5', label: '5' }, { value: '10', label: '10 (full game)' }] },
-    { type: 'number', key: 'shotTime', label: 'Seconds per throw', min: 10, max: 60, step: 5, default: 30 },
+    { type: 'number', key: 'shotTime', label: 'Seconds per throw', min: 10, max: 60, step: 5, default: 20 },
+    { type: 'select', key: 'pace', label: 'Speed of the aiming', default: 'normal', options: [{ value: 'calm', label: 'Calm' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }] },
     { type: 'boolean', key: 'peels', label: 'Strikes leave banana peels', default: true },
     { type: 'select', key: 'botSkill', label: 'Bot skill', default: 'normal', options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }] },
   ],
@@ -29,7 +30,12 @@ export const BALL_R = 0.4;
 export const PIN_R = 0.19;
 export const PIN_H = 1.15;
 export const MAX_X = 1.05; //     how far from the middle the ball may start
-export const MAX_ANGLE = 0.16; // radians, at the most sideways pull
+export const MAX_ANGLE = 0.16; // radians, the most sideways direction
+// Seconds for going there and back: the place, the direction, the power.
+export const SWEEP = [1.8, 1.5, 1.1];
+export const PACE = { calm: 0.65, normal: 1, fast: 1.45 };
+/** 0..1..0..1: where something is that goes back and forth, t seconds after it started. */
+export const sweep = (t, step, pace) => { const k = ((t * PACE[pace]) / SWEEP[step]) % 1; return k < 0.5 ? k * 2 : 2 - k * 2; };
 const GAP = 0.86;
 export const PINS = [0, 1, 2, 3].flatMap((row) => Array.from({ length: row + 1 }, (_, i) => ({ x: (i - row / 2) * GAP, z: -14 - row * GAP * 0.87 })));
 

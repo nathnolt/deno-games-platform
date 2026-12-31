@@ -142,13 +142,16 @@ for (const game of [golf, bowling, billiards]) {
   const run = (sec) => { for (let i = 0; i < sec * 30; i++) g.update(1 / 30); };
   for (let i = 0; i < 300 && !g.padState('a').can; i++) g.update(1 / 30);
   ok(g.padState('a').can && !g.padState('b').can, `${game.meta.id}: player 1 is up, player 2 waits`);
-  g.onInput('b', { shoot: [0, 0.5] });
+  g.onInput('b', game === bowling ? { press: 1 } : { shoot: [0, 0.5] });
   ok(g.padState('a').can, `${game.meta.id}: shooting out of turn does nothing`);
   for (const bad of [null, 5, {}, { shoot: 1 }, { shoot: ['x', 1] }, { shoot: [NaN, 1] }, { aim: [1] }, { aim: [Infinity, 2] }]) g.onInput('a', bad);
   ok(g.padState('a').can, `${game.meta.id}: nonsense input is ignored`);
-  g.onInput('a', { aim: [0.1, 0.4] });
-  ok(g.snapshot().a?.[1] === 0.4, `${game.meta.id}: the aim shows on the TV`);
-  g.onInput('a', { shoot: [0.1, 0.4] });
+  if (game === bowling) for (let i = 0; i < 3; i++) { run(0.3); g.onInput('a', { press: 1 }); } // three presses, see controls.test.js
+  else {
+    g.onInput('a', { aim: [0.1, 0.4] });
+    ok(g.snapshot().a?.[1] === 0.4, `${game.meta.id}: the aim shows on the TV`);
+    g.onInput('a', { shoot: [0.1, 0.4] });
+  }
   ok(!g.padState('a').can, `${game.meta.id}: the shot is taken`);
   g.onLeave('a');
   run(20);

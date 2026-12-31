@@ -1,10 +1,12 @@
 import { groupBy } from '../../shared/ranking.js';
-import { MAX_ANGLE, MAX_X, PINS, freshRack, meta, scoreSheet } from './shared.js';
+import { MAX_ANGLE, MAX_X, PINS, freshRack, meta, scoreSheet, sweep } from './shared.js';
 import { STEP, newBall, newPin, quiet, stepLane, throwBall } from './physics.js';
 
 const SKILL = { easy: 0.06, normal: 0.028, hard: 0.012 };
 const round2 = (v) => Math.round(v * 100) / 100;
-const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+const round3 = (v) => Math.round(v * 1000) / 1000;
+// What people see is this old: the way to the TV, the TV smoothing the movement, and the press coming back. A press counts for what was seen.
+const SEEN = 0.12;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** One lane, one player per turn. Everybody bowls a whole frame (one or two throws), then the next one is up. */
@@ -20,14 +22,14 @@ class Bowling {
     this.order = [...this.lanes.keys()].sort((a, b) => a - b);
     this.turn = this.order[0];
     this.phase = 'intro';
-    this.timer = 2.5;
+    this.timer = 1.8;
     this.acc = 0;
     this.events = [];
     this.finished = false;
   }
 
   #add(slot, bot) {
-    const lane = { slot, bot, rolls: [], state: 'aim', timer: 0, ball: newBall(), pins: PINS.map((_, i) => newPin(i)), aim: null, steer: 0, peel: null, left: false, think: 0 };
+    const lane = { slot, bot, rolls: [], state: 'aim', timer: 0, ball: newBall(), pins: PINS.map((_, i) => newPin(i)), step: 0, t: 0, angle: 0, power: 0, goal: null, peel: null, left: false, think: 0 };
     this.lanes.set(slot, lane);
     this.#ready(lane);
   }
@@ -37,34 +39,42 @@ class Bowling {
     if (freshRack(l.rolls, this.frames)) l.pins = PINS.map((_, i) => newPin(i));
     else for (const p of l.pins) if (p.fall) p.gone = true;
     l.ball = newBall();
-    l.ball.x = (l.x ?? 0) * MAX_X; // where you stood last time
-    l.aim = null;
-    l.arm = null;
-    l.weakAt = undefined;
-    l.steer = 0;
+    l.step = l.t = l.angle = l.power = 0;
+    l.goal = null;
+    this.#move(l);
     l.state = scoreSheet(l.rolls, this.frames).done ? 'done' : 'aim';
     l.timer = this.s.shotTime;
-    l.think = 1 + Math.random() * 0.8;
+    l.think = 0.4 + Math.random() * 0.3;
+  }
+
+  /** Where the thing that moves is, `ago` seconds back: first the ball itself, then the direction, then the power. */
+  #at(l, ago = 0) {
+    const k = sweep(Math.max(0, l.t - ago), l.step, this.s.pace);
+    return l.step === 2 ? k : (k * 2 - 1) * (l.step ? MAX_ANGLE : MAX_X);
+  }
+  #put(l, v) {
+    if (l.step === 0) l.ball.x = v;
+    else if (l.step === 1) l.angle = v;
+    else l.power = v;
+  }
+  #move(l) { this.#put(l, this.#at(l)); }
+
+  /** That is where it stays: on to the next one, or away it goes. */
+  #stop(l, v) {
+    this.#put(l, v);
+    if (l.step === 2) return this.#throw(l);
+    l.step++;
+    l.t = 0;
+    this.#move(l);
+    this.events.push(['set', l.slot, l.step]);
   }
 
   // ── GameInstance ──
   onInput(id, data) {
-    if (!data || typeof data !== 'object') return;
-    const own = this.lanes.get(this.slotOf.get(id));
-    if (own && typeof data.gyro === 'boolean') own.gyro = data.gyro; // only for what the TV says and shows
     const l = this.#mine(id);
-    if (!l) return;
-    if (l.state === 'aim' && (data.arm === null || finite(data.arm))) l.arm = data.arm === null ? null : round2(clamp(data.arm, -3, 3));
-    if (l.state === 'aim' && data.weak === true && this.phase === 'play' && l.timer < (l.weakAt ?? Infinity) - 0.5) { l.weakAt = l.timer; this.events.push(['weak', l.slot, 0]); }
-    if (finite(data.steer)) l.steer = clamp(data.steer, -1, 1);
-    if (finite(data.place) && l.state === 'aim') { l.x = clamp(data.place, -1, 1); l.ball.x = l.x * MAX_X; l.aim = null; }
-    if (data.aim === null) l.aim = null;
-    const pair = data.shoot ?? data.aim;
-    if (l.state !== 'aim' || this.phase !== 'play' || !Array.isArray(pair) || !finite(pair[0]) || !finite(pair[1])) return;
-    const angle = clamp(pair[0], -MAX_ANGLE, MAX_ANGLE);
-    const power = clamp(pair[1], 0, 1);
-    if (data.shoot) this.#throw(l, angle, power);
-    else l.aim = [round2(angle * 10) / 10, round2(power)];
+    if (!l || data?.press !== 1 || l.state !== 'aim' || this.phase !== 'play') return;
+    if (l.t < 0.15) return; // a thumb that bounces, or two at once
+    this.#stop(l, this.#at(l, SEEN));
   }
 
   onLeave(id) {
@@ -96,15 +106,11 @@ class Bowling {
     this.timer = 2;
   }
 
-  #throw(l, angle, power) {
-    if (power < 0.03) return void (l.aim = null);
-    throwBall(l.ball, angle, power);
-    l.aim = null;
-    l.arm = null;
-    l.steer = 0;
+  #throw(l) {
+    throwBall(l.ball, l.angle, l.power);
     l.state = 'roll';
     l.timer = 5;
-    this.events.push(['throw', l.slot, round2(power)]);
+    this.events.push(['throw', l.slot, round2(l.power)]);
   }
 
   update(dt) {
@@ -121,7 +127,7 @@ class Bowling {
       this.acc += dt;
       while (this.acc >= STEP) {
         this.acc -= STEP;
-        if (l.state === 'roll') stepLane(l.ball, l.pins, l.steer, l.peel, (kind, v) => this.events.push([kind, l.slot, round2(v)]));
+        if (l.state === 'roll') stepLane(l.ball, l.pins, l.peel, (kind, v) => this.events.push([kind, l.slot, round2(v)]));
       }
     } catch (err) {
       console.error('Bowling update error', err);
@@ -132,15 +138,19 @@ class Bowling {
     if (l.state === 'done') return;
     l.timer -= dt;
     if (l.state === 'aim') {
-      if (l.bot) {
-        l.think -= dt;
-        if (l.think > 0) return;
-        const up = l.pins.filter((p) => !p.gone);
-        const front = up.reduce((a, b) => (b.z > a.z ? b : a));
-        const pocket = up.length === 10 ? (Math.random() < 0.5 ? 0.3 : -0.3) : (Math.random() - 0.5) * 0.3;
-        const err = (Math.random() + Math.random() - 1) * (SKILL[this.s.botSkill] ?? SKILL.normal);
-        this.#throw(l, clamp(Math.atan2(front.x + pocket - l.ball.x, 0.9 - front.z) + err, -MAX_ANGLE, MAX_ANGLE), 0.55 + Math.random() * 0.4);
-      } else if (l.timer <= 0) this.#throw(l, l.aim?.[0] ?? 0, Math.max(0.35, l.aim?.[1] ?? 0)); // out of time: it goes as it is
+      if (l.bot && (l.think -= dt) > 0) return;
+      const before = this.#at(l);
+      l.t += dt;
+      this.#move(l);
+      if (l.bot) { // knows where it wants to stop, and presses when it comes by
+        l.goal ??= this.#wish(l);
+        const now = this.#at(l);
+        if (l.t > 0.2 && (before - l.goal) * (now - l.goal) <= 0) { const v = l.goal; l.goal = null; this.#stop(l, v); }
+      } else if (l.timer <= 0) { // out of time: it goes as it is
+        if (l.step < 2) l.power = 0.5;
+        if (l.step < 1) l.angle = 0;
+        this.#throw(l);
+      }
     } else if (l.state === 'roll') {
       if (quiet(l.ball, l.pins) || l.timer <= 0) this.#count(l);
     } else if (l.state === 'count' && l.timer <= 0) {
@@ -151,13 +161,23 @@ class Bowling {
     }
   }
 
+  #wish(l) {
+    if (l.step === 0) return (Math.random() - 0.5) * MAX_X;
+    if (l.step === 2) return 0.55 + Math.random() * 0.4;
+    const up = l.pins.filter((p) => !p.gone);
+    const front = up.reduce((a, b) => (b.z > a.z ? b : a));
+    const pocket = up.length === 10 ? (Math.random() < 0.5 ? 0.3 : -0.3) : (Math.random() - 0.5) * 0.3;
+    const err = (Math.random() + Math.random() - 1) * (SKILL[this.s.botSkill] ?? SKILL.normal);
+    return clamp(Math.atan2(front.x + pocket - l.ball.x, 0.9 - front.z) + err, -MAX_ANGLE * 0.98, MAX_ANGLE * 0.98);
+  }
+
   #count(l) {
     const fresh = freshRack(l.rolls, this.frames);
     const down = l.pins.filter((p) => p.fall && !p.gone).length;
     const before = l.pins.filter((p) => !p.gone).length;
     l.rolls.push(down);
     l.state = 'count';
-    l.timer = 1.5;
+    l.timer = 1.1;
     const kind = down === before ? (fresh ? 'strike' : 'spare') : 'pins';
     this.events.push([kind, l.slot, down]);
     if (kind === 'strike' && this.s.peels) this.#throwPeel(l);
@@ -186,7 +206,7 @@ class Bowling {
     this.events = [];
     const l = this.lanes.get(this.turn);
     return {
-      ph: this.phase, turn: this.turn, st: l.state, tl: Math.max(0, Math.ceil(l.timer)), a: l.aim, g: l.gyro ? 1 : 0, w: l.arm, // w: how far the arm with the phone has swung
+      ph: this.phase, turn: this.turn, st: l.state, tl: Math.max(0, Math.ceil(l.timer)), q: l.step, a: [round3(l.angle), round2(l.power)], // q: what is moving now: place, direction, power
       b: [round2(l.ball.x), round2(l.ball.y), round2(l.ball.z)],
       m: l.pins.reduce((m, p) => m | (p.gone ? 0 : 1 << p.i), 0), // pins on the lane
       p: l.pins.filter((p) => p.fall && !p.gone).map((p) => [p.i, round2(p.x), round2(p.z), round2(p.fall), round2(p.dir)]), // fallen or falling
@@ -198,7 +218,7 @@ class Bowling {
 
   padState(id) {
     const l = this.#mine(id);
-    return { can: this.phase === 'play' && l?.state === 'aim', roll: l?.state === 'roll', x: l?.x ?? 0, n: l?.rolls.length ?? 0 };
+    return { can: this.phase === 'play' && l?.state === 'aim', roll: l?.state === 'roll', step: l?.step ?? 0 };
   }
 }
 

@@ -52,35 +52,36 @@ for (const t of TRACKS) {
   for (let i = 0; i < 40; i++) top = Math.max(top, b.run(1 / 30).b[0][2]);
   ok(top > 2 && b.s.mp === 0, `golf: the wedge goes ${top.toFixed(1)} high, and the map closes`);
 }
-{
-  const b = make(bowling);
+{ // bowling: one button, three presses
+  const b = make(bowling, { shotTime: 60 }, [0, 1]);
+  const press = (id = 'a') => b.g.onInput(id, { press: 1 });
   b.until(() => b.g.padState('a').can);
-  b.in({ place: -0.8 });
-  b.in({ aim: [0.05, 0] });
-  b.run(0.1);
-  ok(b.s.b[0] < -0.7 && b.s.a[0] === 0.05, 'bowling: a place on the lane, then a direction');
-  b.in({ shoot: [0, 0.6] });
-  b.until(() => b.s.b[2] < -8);
-  ok(Math.abs(b.s.b[0] + 0.84) < 0.1, 'bowling: thrown from there, straight on');
-}
-{ // the phone as an arm
-  const b = make(bowling);
-  b.in({ gyro: true });
-  b.until(() => b.g.padState('a').can);
-  b.in({ aim: [0, 0], arm: -1.2 });
-  b.run(0.1);
-  ok(b.s.g === 1 && b.s.w === -1.2, 'bowling: the TV sees the arm of the phone go back');
-  for (let i = 0; i < 20; i++) b.in({ aim: null, arm: null, weak: true });
-  b.run(0.1);
-  ok(b.s.st === 'aim' && b.s.w === null && b.ev.filter((e) => e[0] === 'weak').length === 1, 'bowling: too weak: said once, nothing thrown');
-  b.in({ arm: 'x', gyro: 7, weak: 1 });
-  b.in({ arm: Infinity });
-  b.in({ aim: [0, 0], arm: 99 });
-  b.run(0.1);
-  ok(b.s.w === 3, 'bowling: strange values do no harm');
-  b.in({ shoot: [0, 1] });
-  b.run(0.1);
-  ok(b.s.st === 'roll' && b.s.w === null, 'bowling: thrown, the arm is done');
+  const seen = { x: [], a: [], p: [] };
+  for (let i = 0; i < 60; i++) seen.x.push(b.run(1 / 30).b[0]);
+  ok(Math.min(...seen.x) < -0.95 && Math.max(...seen.x) > 0.95 && b.s.a[0] === 0, 'bowling: the ball goes from side to side by itself');
+  press('b');
+  for (const bad of [null, 5, {}, { press: 0 }, { press: '1' }, { shoot: [0, 1] }, { place: 1 }, { aim: [0.1, 0.4] }]) b.in(bad);
+  ok(b.run(1 / 30).q === 0, 'bowling: somebody else, or anything but a press, does nothing');
+  b.until(() => b.s.b[0] > 0.3 && b.s.b[0] < 0.6);
+  const before = b.s.b[0];
+  press();
+  press();
+  const x = b.run(1 / 30).b[0];
+  ok(b.s.q === 1 && Math.abs(x - before) > 0.1 && Math.abs(x - before) < 0.4, `bowling: it stops where people saw it, a tenth of a second back (${before} -> ${x}), and a double tap counts once`);
+  for (let i = 0; i < 60; i++) seen.a.push(b.run(1 / 30).a[0]);
+  ok(b.s.b[0] === x && Math.min(...seen.a) < -0.14 && Math.max(...seen.a) > 0.14, 'bowling: the place stays, the direction moves');
+  b.until(() => Math.abs(b.s.a[0]) < 0.02);
+  press();
+  const a = b.run(1 / 30).a[0];
+  for (let i = 0; i < 50; i++) seen.p.push(b.run(1 / 30).a[1]);
+  ok(b.s.q === 2 && b.s.a[0] === a && Math.min(...seen.p) < 0.1 && Math.max(...seen.p) > 0.9, 'bowling: the direction stays, the power goes up and down');
+  press();
+  b.run(1 / 30);
+  ok(b.s.st === 'roll' && b.ev.some((e) => e[0] === 'throw'), 'bowling: the third press throws');
+  b.until(() => b.s.st !== 'roll');
+  const c = make(bowling, { shotTime: 10 });
+  c.run(1.9 + 10.2);
+  ok(c.ev.some((e) => e[0] === 'throw'), 'bowling: out of time, it goes by itself');
 }
 { // spin: the same straight shot with follow, without, and with draw
   const end = (y) => {

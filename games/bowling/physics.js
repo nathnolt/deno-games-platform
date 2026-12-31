@@ -8,7 +8,7 @@ const FALL_TIME = 0.42;
 export const newPin = (i) => ({ i, x: PINS[i].x, z: PINS[i].z, vx: 0, vz: 0, fall: 0, dir: 0, gone: false });
 export const newBall = () => ({ x: 0, z: 0.9, vx: 0, vz: 0, y: 0, gutter: 0, slip: 0 });
 export function throwBall(b, angle, power) {
-  const v = 10 + 11 * power;
+  const v = 13 + 13 * power;
   b.vx = Math.sin(angle) * v;
   b.vz = -Math.cos(angle) * v;
 }
@@ -32,9 +32,8 @@ function knock(p, vx, vz) {
 }
 
 /** One fixed step of a lane. ev(kind, strength) */
-export function stepLane(ball, pins, steer, peel, ev) {
+export function stepLane(ball, pins, peel, ev) {
   if (ball.vz < 0 || ball.gutter) {
-    if (!ball.gutter && ball.z > -13) ball.vx += steer * 5.5 * STEP;
     ball.vz *= 1 - 0.05 * STEP;
     ball.x += ball.vx * STEP;
     ball.z += ball.vz * STEP;
@@ -46,7 +45,7 @@ export function stepLane(ball, pins, steer, peel, ev) {
     if (!ball.gutter && Math.abs(ball.x) > EDGE) {
       ball.gutter = Math.sign(ball.x);
       ball.vx = 0;
-      ev?.('gutter', 1);
+      if (ball.z > -13.4) ev?.('gutter', 1); // rolling off the side behind the first pins is nothing special
     }
     if (ball.gutter) {
       ball.x += (ball.gutter * (EDGE + 0.32) - ball.x) * 14 * STEP;
