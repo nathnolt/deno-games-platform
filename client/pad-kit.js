@@ -280,7 +280,7 @@ export function lever({ change, label = 'Speed', steps = 40 }) {
   };
   const off = track(root, 'all', { down: at, move: at });
   show(0);
-  return { root, off, set(n) { show(n); send(n); } };
+  return { root, off, set(n) { show(n); send(n); }, value: () => v };
 }
 
 /** Two arrows that turn or move something: a tap is one step, holding goes on, slowly at first. add(amount), enabled(). */

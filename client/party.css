@@ -242,6 +242,7 @@ button, input { font: inherit; }
 .lever .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--face); border-radius: 1.1rem; }
 .lever .grip { position: absolute; left: -.9rem; right: -.9rem; height: 3.6rem; margin-bottom: -1.8rem; border-radius: 1.1rem; background: #fff; color: #14201f; display: grid; place-content: center; font-size: 1.7rem; padding-top: .15em; box-shadow: 0 .2rem 0 #0003; }
 .lever.hot .fill { background: #ff3b2e; }
+.lever.at-all .slot { width: min(60cqw, 12rem); height: calc(100cqh - 6rem); }
 .desk .hint { display: grid; place-content: center; text-align: center; font-weight: 800; color: var(--mark); padding: 1rem; line-height: 1.15; }
 .now { display: flex; align-items: center; justify-content: center; gap: .5rem; font-size: 1.15rem; font-weight: 800; color: var(--mark); text-align: center; line-height: 1.1; }
 .at-i .now { flex-direction: column; gap: .2rem; }

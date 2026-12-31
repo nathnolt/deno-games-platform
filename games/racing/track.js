@@ -1,27 +1,48 @@
 // The tracks and their geometry. Runs on BOTH server and browser.
 //
 // A track is a closed line through corner points { x, z, r, y? }: straights between them, and a real arc of radius r at each.
-// r = 0 is a point on a straight, useful to lift the road for a bridge. The road has four lanes.
-// Crossings (where cars can change lanes) appear by themselves on every straight that is long enough.
+// `grip` below 1 makes the road slippery (for wide, fast corners).
+// The road has eight lanes and every car keeps its own. For that to be fair, all lanes have to be equally long. On a simple loop they are
+// not: the outside is 2 x pi x (distance between the lanes) longer. So every track turns as much to the left as to the right, like a figure
+// eight; then what a lane loses in one corner it gets back in another, exactly. That takes one place where the road crosses itself:
+// it is found by itself, and the second time round goes over a bridge there. tests/racing.test.js checks all of this for every track.
 
-export const LANES = 4;
-export const GAP = 0.98; //     between two lanes
-export const ROAD_W = LANES * GAP + 0.7;
-export const CHANGE_L = 3.4; // length of a crossing
+export const LANES = 8;
+export const GAP = 0.76; //     between two lanes
+export const ROAD_W = LANES * GAP + 0.62;
+export const BRIDGE = 3; //     how high
+export const LENGTH = 131; //   of every track, along the middle of the road
 const DS = 0.1;
 
 export const TRACKS = [
-  { id: 'kidney', name: 'Kitchen Table', theme: 'table', corners: [{ x: -20, z: -10, r: 5.4 }, { x: 20, z: -10, r: 5.4 }, { x: 20, z: 10, r: 5.4 }, { x: 6, z: 10, r: 4 }, { x: 0, z: 1.4, r: 3.8 }, { x: -6, z: 10, r: 4 }, { x: -20, z: 10, r: 5.4 }] },
-  { id: 'eight', name: 'Figure Eight', theme: 'beach', corners: [{ x: -20, z: -10, r: 5 }, { x: -8, z: -10, r: 5 }, { x: 0, z: 0, r: 0 }, { x: 8, z: 10, r: 5 }, { x: 20, z: 10, r: 5 }, { x: 20, z: -10, r: 5 }, { x: 8, z: -10, r: 5, y: 0.3 }, { x: 0, z: 0, r: 0, y: 3 }, { x: -8, z: 10, r: 5, y: 0.3 }, { x: -20, z: 10, r: 5 }] },
-  { id: 'snake', name: 'Snake Pass', theme: 'jungle', corners: [{ x: -20, z: -10.4, r: 5 }, { x: 20, z: -10.4, r: 3.45 }, { x: 20, z: -3.4, r: 3.45 }, { x: -8, z: -3.4, r: 3.45 }, { x: -8, z: 3.6, r: 3.45 }, { x: 20, z: 3.6, r: 3.45 }, { x: 20, z: 10.6, r: 3.45 }, { x: -20, z: 10.6, r: 5 }] },
-  { id: 'rally', name: 'Snowy Rally', theme: 'snow', corners: [{ x: -20, z: 1.5, r: 4.2 }, { x: -20, z: -10, r: 5 }, { x: -8, z: -10, r: 4 }, { x: -1, z: -3.6, r: 4 }, { x: 6, z: -10, r: 4 }, { x: 20, z: -10, r: 5 }, { x: 20, z: 1, r: 4 }, { x: 9, z: 1, r: 3.6 }, { x: 9, z: 10, r: 4 }, { x: -10, z: 10, r: 3.8 }, { x: -10, z: 1.5, r: 3.8 }] },
-  { id: 'speedway', name: 'Night Speedway', theme: 'night', corners: [{ x: -20, z: -10, r: 9.8 }, { x: 20, z: -10, r: 9.8 }, { x: 20, z: 10, r: 9.8 }, { x: -20, z: 10, r: 9.8 }] },
+  { id: 'kidney', name: 'Kitchen Table', theme: 'table', corners: [{ x: -20.423, z: -10, r: 5.2 }, { x: -4.5, z: -10, r: 5 }, { x: 10.5, z: 10, r: 5 }, { x: 20.423, z: 10, r: 5.2 }, { x: 20.423, z: -10, r: 5.2 }, { x: 11.5, z: -10, r: 5, y: 0.3 }, { x: -4.5, z: 10, r: 5, y: 0.3 }, { x: -20.423, z: 10, r: 5.2 }] },
+  { id: 'eight', name: 'Figure Eight', theme: 'beach', corners: [{ x: -21.141, z: -10, r: 5.4 }, { x: -10, z: -10, r: 5 }, { x: 10, z: 10, r: 5 }, { x: 21.141, z: 10, r: 5.4 }, { x: 21.141, z: -10, r: 5.4 }, { x: 10, z: -10, r: 5, y: 0.3 }, { x: -10, z: 10, r: 5, y: 0.3 }, { x: -21.141, z: 10, r: 5.4 }] },
+  { id: 'snake', name: 'Snake Pass', theme: 'jungle', corners: [{ x: -23.4, z: 5.762, r: 4.6 }, { x: -10, z: -1, r: 5 }, { x: 12, z: -1, r: 5 }, { x: 23.4, z: -7.762, r: 4.6 }, { x: 23.4, z: 10, r: 5 }, { x: 2, z: 10, r: 5, y: 1.45 }, { x: 2, z: -10.4, r: 4.6, y: 1.45 }, { x: -23.4, z: -10.4, r: 4.6 }] },
+  { id: 'rally', name: 'Snowy Rally', theme: 'snow', corners: [{ x: -21.277, z: -10, r: 5 }, { x: -12.4, z: -10, r: 4.8 }, { x: -7.5, z: -5.4, r: 4.8 }, { x: -1, z: -5.4, r: 4.8 }, { x: 12, z: 10, r: 4.8 }, { x: 20.077, z: 10, r: 4.8 }, { x: 20.077, z: -10, r: 4.8 }, { x: 11, z: -10, r: 5, y: 0.6 }, { x: -6, z: 10, r: 5, y: 0.6 }, { x: -21.277, z: 10, r: 5 }] },
+  { id: 'speedway', name: 'Night Speedway', theme: 'night', grip: 0.8, corners: [{ x: -23.251, z: -9.9, r: 9.6 }, { x: -10.251, z: -9.9, r: 7 }, { x: 10.251, z: 9.9, r: 7 }, { x: 23.251, z: 9.9, r: 9.6 }, { x: 23.251, z: -9.9, r: 9.6 }, { x: 10.251, z: -9.9, r: 7, y: 0.3 }, { x: -10.251, z: 9.9, r: 7, y: 0.3 }, { x: -23.251, z: 9.9, r: 9.6 }] },
 ];
 
-/** Works out the whole line: { L, n, x, z, y, h (heading), k (curvature, + = turning right), crossings: [s, ...], straights }. Once per track. */
+/** Adds the point where the line crosses itself, twice: below, and on the bridge. */
+function withBridge(P) {
+  const out = P.map((p) => [p]);
+  for (let i = 0; i < P.length; i++) for (let j = i + 2; j < P.length; j++) {
+    const [a, b, c, d] = [P[i], P[i + 1], P[j], P[(j + 1) % P.length]];
+    if (a === d) continue;
+    const den = (b.x - a.x) * (d.z - c.z) - (b.z - a.z) * (d.x - c.x);
+    const u = ((c.x - a.x) * (d.z - c.z) - (c.z - a.z) * (d.x - c.x)) / den;
+    const v = ((c.x - a.x) * (b.z - a.z) - (c.z - a.z) * (b.x - a.x)) / den;
+    if (!den || u <= 0 || u >= 1 || v <= 0 || v >= 1) continue;
+    const at = { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, r: 0 };
+    out[i].push(at);
+    out[j].push({ ...at, y: BRIDGE });
+  }
+  return out.flat();
+}
+
+/** Works out the whole line: { L, n, x, z, y, h (heading), k (curvature, + = turning right) }. Once per track. */
 export function build(t) {
   if (t._built) return t._built;
-  const P = t.corners;
+  const P = withBridge(t.corners);
   const N = P.length;
   const c = P.map((p, i) => {
     const a = P[(i + N - 1) % N];
@@ -47,10 +68,18 @@ export function build(t) {
     s += Math.max(0, len);
   }
   const L = s;
-  // The start line: on the longest straight, with room for the grid before it.
-  const straights = pieces.filter((p) => !p.k);
-  const main = straights.reduce((a, b) => (b.len > a.len ? b : a));
-  const zero = main.s + main.len * 0.5;
+  // The start line: on the longest straight that lies on the ground, away from the bridge.
+  const crossing = P.find((p) => p.y === BRIDGE);
+  let main = { len: 0 };
+  for (const p of pieces) {
+    if (p.k) continue;
+    const near = Math.abs((crossing.x - p.x) * Math.sin(p.h) - (crossing.z - p.z) * Math.cos(p.h)) < 0.01; // it runs through the crossing
+    const to = near ? (crossing.x - p.x) * Math.cos(p.h) + (crossing.z - p.z) * Math.sin(p.h) : null;
+    const [a, b] = to === null ? [0, p.len] : to > p.len / 2 ? [0, to - ROAD_W * 0.62] : [to + ROAD_W * 0.62, p.len];
+    const flat = P.every((q) => !q.y || Math.hypot(q.x - p.x, q.z - p.z) > 4 || q.y < 0.1); // not on the way up
+    if (flat && b - a > main.len) main = { len: b - a, s: p.s + a };
+  }
+  const zero = main.s + main.len * 0.72;
   const n = Math.round(L / DS);
   const g = { L, n, x: new Float64Array(n), z: new Float64Array(n), y: new Float64Array(n), h: new Float64Array(n), k: new Float64Array(n) };
   for (let i = 0; i < n; i++) {
@@ -76,16 +105,6 @@ export function build(t) {
     const f = ((at - a.s + L) % L) / span;
     g.y[i] = a.y + (b.y - a.y) * f * f * (3 - 2 * f);
   }
-  g.crossings = [];
-  for (const p of straights) {
-    const count = p.len > 26 ? 2 : p.len >= 4.6 ? 1 : 0;
-    for (let i = 0; i < count; i++) {
-      const at = (p.s + (p.len * (i + 1)) / (count + 1) - CHANGE_L / 2 - zero + 2 * L) % L;
-      if (p === main && count === 1) g.crossings.push((p.s + p.len - CHANGE_L - 0.5 - zero + 2 * L) % L); // not on the start line
-      else g.crossings.push(at);
-    }
-  }
-  g.crossings.sort((a, b) => a - b);
   Object.defineProperty(t, '_built', { value: g });
   return g;
 }

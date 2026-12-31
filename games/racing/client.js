@@ -1,10 +1,11 @@
 import { el } from '../../client/dom.js';
 import { Hud } from '../../client/hud.js';
 import { audio, play } from '../../client/sfx.js';
+import { lever } from '../../client/pad-kit.js';
 import { SnapshotBuffer, lerp } from '../../shared/interp.js';
 import { SMALL, SPHERE, Stage, THREE, mat, monkey, palm, part, rock } from '../../client/stage3d.js';
 import { COLORS, LIGHTS, meta } from './shared.js';
-import { CHANGE_L, GAP, LANES, PIT, ROAD_W, TRACKS, build, curve, laneOffset, smooth, spot } from './track.js';
+import { LANES, PIT, ROAD_W, TRACKS, build, curve, laneOffset, smooth, spot } from './track.js';
 
 const THEMES = {
   table: { sky: '#f3dcb9', ground: ['#c98f56', '#c08549'], edge: '#7a4a26', road: '#34363d', props: 'table' },
@@ -45,7 +46,9 @@ function buildTrackMesh(g, theme) {
   const side = (c, extra) => mat(c, { side: THREE.DoubleSide, ...extra });
   const LIFT = 0.16; // the road lies on the ground like a real set
   const W = ROAD_W / 2;
-  group.add(strip(g, 0, g.L, -W, W, LIFT, side(theme.road)));
+  const tar = side(theme.road);
+  const cols = 16; // narrow pieces: one wide one would bend through the lines on it where the road turns and climbs at once
+  for (let i = 0; i < cols; i++) group.add(strip(g, 0, g.L, -W + (i * ROAD_W) / cols, -W + ((i + 1) * ROAD_W) / cols, LIFT, tar));
   // the edge: a thin wall down to the ground, or the thickness of a bridge
   const wall = (o) => {
     const n = Math.ceil(g.L / 0.5);
@@ -82,19 +85,14 @@ function buildTrackMesh(g, theme) {
     while (s < g.L && curve(g, s)) s += 0.2;
     group.add(strip(g, from, s, -W, -W + 0.3, LIFT + 0.012, kerb), strip(g, from, s, W - 0.3, W, LIFT + 0.012, kerb));
   }
-  // slots with their two metal rails, and the crossings
+  // slots with their two metal rails
   const metal = side('#c9ced6');
   const dark = side('#0b0c0e');
   const slot = (s0, s1, o) => {
     const f = typeof o === 'function' ? o : () => o;
-    group.add(strip(g, s0, s1, (s) => f(s) - 0.13, (s) => f(s) + 0.13, LIFT + 0.006, metal), strip(g, s0, s1, (s) => f(s) - 0.045, (s) => f(s) + 0.045, LIFT + 0.014, dark));
+    group.add(strip(g, s0, s1, (s) => f(s) - 0.1, (s) => f(s) + 0.1, LIFT + 0.006, metal), strip(g, s0, s1, (s) => f(s) - 0.035, (s) => f(s) + 0.035, LIFT + 0.014, dark));
   };
   for (let l = 0; l < LANES; l++) slot(0, g.L, laneOffset(l));
-  const glow = new THREE.MeshBasicMaterial({ color: '#ffd23f', side: THREE.DoubleSide });
-  for (const at of g.crossings) {
-    group.add(strip(g, at - 0.25, at - 0.05, -W + 0.32, W - 0.32, LIFT + 0.01, glow));
-    for (let l = 0; l < LANES - 1; l++) for (const [a, b] of [[l, l + 1], [l + 1, l]]) slot(at, at + CHANGE_L, (s) => laneOffset(a) + (laneOffset(b) - laneOffset(a)) * smooth(Math.min(1, (s - at) / CHANGE_L)));
-  }
   // start and finish
   for (let i = 0; i < 9; i++) for (let k = 0; k < 2; k++) group.add(strip(g, k * 0.4 - 0.4, k * 0.4, -W + (i * ROAD_W) / 9, -W + ((i + 1) * ROAD_W) / 9, LIFT + 0.018, side((i + k) % 2 ? '#ffffff' : '#15161a')));
   // what holds a bridge up
@@ -209,9 +207,8 @@ function car(color) {
   const skin = mat('#ffd9a8');
   body.add(part(SPHERE, paint, -0.16, 0.6, 0, 0.27), part(SPHERE, skin, -0.02, 0.57, 0, 0.17, 0.17, 0.2), part(SMALL, black, 0.13, 0.61, 0.08, 0.035), part(SMALL, black, 0.13, 0.61, -0.08, 0.035));
   for (const s of [-1, 1]) body.add(part(SPHERE, skin, -0.16, 0.62, s * 0.29, 0.08, 0.1, 0.06));
-  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.5, 3).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd23f' }));
-  g.add(arrow);
-  g.userData = { body, wheels, arrow };
+  g.userData = { body, wheels };
+  g.scale.setScalar(0.82); // eight of them fit side by side
   return g;
 }
 
@@ -229,36 +226,47 @@ class RacingView {
       .rc-lights { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); display: flex; gap: .5em; background: #111319e6; border-radius: 1em; padding: .6em .8em; }
       .rc-lights i { width: 2.6em; height: 2.6em; border-radius: 50%; background: #3a1513; }
       .rc-lights i.on { background: #ff3224; box-shadow: 0 0 1.2em #ff3224; }
-      .rc-fuel { display: inline-block; width: 2.6em; height: .55em; background: #0006; border-radius: .3em; overflow: hidden; vertical-align: .05em; }
-      .rc-fuel b { display: block; height: 100%; background: #7ef05a; }` }));
+      .rc-lever { position: absolute; left: 1em; bottom: 1em; width: 6.5em; height: min(44vh, 22em); background: #16302fd9; border-radius: 1em; pointer-events: auto; }
+      .rc-lever .zone { position: absolute; inset: 0; display: block; touch-action: none; cursor: pointer; container-type: normal; }
+      .rc-lever .slot { position: absolute; left: 1.7em; right: 1.7em; top: 1.9em; bottom: 1.9em; width: auto; height: auto; border: .2em solid #ffffffb3; border-radius: .8em; background: #0004; pointer-events: none; }
+      .rc-lever .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #ffffff66; border-radius: .6em; }
+      .rc-lever .grip { position: absolute; left: -.7em; right: -.7em; height: 2em; margin: 0 0 -1em; border-radius: .7em; background: #fff; color: #14201f; display: grid; place-content: center; font-size: 1em; padding: .1em 0 0; }
+      .rc-lever.hot .fill { background: #ff3b2e; }` }));
     if (ctx.me.slot >= 0) this.#keys();
   }
 
+  /** On a computer the slider is on the screen: drag it, or hold the arrows up and down. It stays where it is, like on the phone. */
   #keys() {
     const send = this.ctx.sendInput;
-    const gasKeys = ['Space', 'ArrowUp', 'KeyW'];
+    const speed = lever({ change: (g) => send({ g }), label: 'Speed' });
+    const box = el('div', { class: 'rc-lever' }, speed.root);
+    this.hud.ui.append(box);
+    this.speed = speed;
     const held = new Set();
-    let g = 0;
-    const update = () => { const v = held.has('gas') ? (held.has('slow') ? 0.5 : 1) : 0; if (v !== g) { g = v; send({ g }); } };
+    let at = 0;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const dir = held.has('up') - held.has('down');
+      if (!dir) return void (at = speed.value());
+      at = Math.max(0, Math.min(1, at + dir * dt * 2.4));
+      if (Math.abs(at - speed.value()) >= 0.02 || at === 0 || at === 1) speed.set(at);
+    }, 25);
+    const keys = { ArrowUp: 'up', KeyW: 'up', Space: 'up', ArrowDown: 'down', KeyS: 'down' };
     const key = (e) => {
-      if (e.target.closest?.('input, select, textarea, button')) return;
-      const down = e.type === 'keydown';
-      const k = gasKeys.includes(e.code) ? 'gas' : e.code.startsWith('Shift') ? 'slow' : null;
-      if (k) { if (down) held.add(k); else held.delete(k); update(); } else if (['ArrowLeft', 'KeyA'].includes(e.code)) { if (down && !e.repeat) send({ l: -1 }); } else if (['ArrowRight', 'KeyD'].includes(e.code)) { if (down && !e.repeat) send({ l: 1 }); } else return;
+      if (e.target.closest?.('input, select, textarea, button') || !keys[e.code]) return;
+      if (e.type === 'keyup') held.delete(keys[e.code]);
+      else if (!e.repeat) { held.add(keys[e.code]); at = Math.max(0, Math.min(1, speed.value() + (keys[e.code] === 'up' ? 0.06 : -0.06))); speed.set(at); } // a tap is a small step
       e.preventDefault();
     };
-    const blur = () => { held.clear(); update(); };
-    // touch or mouse: hold anywhere = gas, near the left or right edge = lanes
-    const root = this.hud.root;
-    const down = (e) => { const r = root.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width; if (x < 0.16) send({ l: -1 }); else if (x > 0.84) send({ l: 1 }); else { held.add('gas'); update(); } };
-    const up = () => { held.delete('gas'); update(); };
+    const blur = () => held.clear();
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
     window.addEventListener('blur', blur);
-    root.addEventListener('pointerdown', down);
-    window.addEventListener('pointerup', up);
-    this.off = () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', blur); window.removeEventListener('pointerup', up); };
-    this.hint = 'hold Space for gas, Shift for less, A and D change lanes';
+    this.off = () => { clearInterval(timer); speed.off(); window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', blur); };
+    this.hint = 'drag the slider, or hold the up and down arrows';
   }
 
   onRoom(room) { this.hud.setNames(room); }
@@ -274,6 +282,8 @@ class RacingView {
     this.road = buildTrackMesh(this.g, theme);
     this.props = scenery(this.g, theme);
     scene.add(this.road, this.props);
+    // every car's own lane, in its own colour: people find themselves, and see that it stays theirs
+    for (const c of s.c) scene.add(strip(this.g, 0, this.g.L, c[2] - 0.15, c[2] + 0.15, 0.17, new THREE.MeshBasicMaterial({ color: COLORS[c[0]], transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })));
     this.laps = this.ctx.room.settings.laps;
     this.fuel = this.ctx.room.settings.fuel;
     if (this.fuel) { const p = strip(this.g, -PIT[0], -PIT[1], -ROAD_W / 2 + 0.32, ROAD_W / 2 - 0.32, 0.168, new THREE.MeshBasicMaterial({ color: '#36c46a', transparent: true, opacity: 0.55, side: THREE.DoubleSide })); scene.add(p); }
@@ -288,6 +298,7 @@ class RacingView {
     for (const e of s.ev) setTimeout(() => !this.gone && this.#event(e, s), 75);
     const by = new Map(s.c.map((c) => [c[0], c]));
     const lead = by.get(s.ord[0]);
+    this.speed?.root.parentElement.classList.toggle('hot', !!((by.get(this.ctx.me.slot)?.[5] ?? 0) & 128));
     const lap = Math.min(this.laps, Math.max(1, (lead?.[6] ?? 0) + 1));
     this.hud.setTitle(`Lap ${lap} of ${this.laps}`, s.rec ? `best ${s.rec[1].toFixed(2)} s, ${this.hud.name(s.rec[0])}` : this.track.name);
     this.hud.setPlayers(s.ord.map((slot, i) => { const c = by.get(slot); return { slot, value: i + 1, extra: c[5] & 2 ? 'finished' : c[5] & 1 ? 'off!' : this.fuel ? `fuel ${c[7]}` : '', on: !!(c[5] & 2), off: !!(c[5] & 1) }; }));
@@ -304,9 +315,6 @@ class RacingView {
     switch (kind) {
       case 'lamp': play('tick'); play('move'); break;
       case 'go': play('win'); hud.banner('Go!', '', '#7ef05a', 900); setTimeout(() => (this.gonePast = true), 2500); break;
-      case 'lane': play('click', 0.5); break;
-      case 'blocked': play('tick'); break;
-      case 'bump': play('wall', 0.7); if (c) stage.burst(c.x, c.y + 0.4, c.z, ['#fff1b8', '#ffffff'], 6, 5, 0.09); break;
       case 'off': play('fire'); play('out'); if (c) stage.burst(c.x, c.y + 0.4, c.z, [hud.color(a), '#ffd23f', '#ffffff'], 22, 9, 0.14); break;
       case 'back': play('ok'); break;
       case 'full': play('cup'); break;
@@ -331,7 +339,7 @@ class RacingView {
       const o = old.get(slot) ?? r;
       let m = this.cars.get(slot);
       if (!m) { m = { g: car(COLORS[slot]), tilt: 0 }; stage.scene.add(m.g); this.cars.set(slot, m); }
-      const { body, wheels, arrow } = m.g.userData;
+      const { body, wheels } = m.g.userData;
       if (fly) {
         const q = o[8] || fly;
         m.g.position.set(lerp(q[0], fly[0], alpha), lerp(q[1], fly[1], alpha) + 0.2, lerp(q[2], fly[2], alpha));
@@ -345,7 +353,7 @@ class RacingView {
         const q = spot(g, d1 + 0.6, o1);
         m.g.position.set(p.x, p.y + 0.17, p.z);
         const drift = slide * 0.75; // the tail hangs out before the car lets go
-        m.g.rotation.y = -(p.h + Math.max(-0.35, Math.min(0.35, (o1 - o[2]) * 1.6)) - drift);
+        m.g.rotation.y = -(p.h - drift);
         const up = Math.atan2(q.y - p.y, 0.6);
         body.rotation.set(0, 0, up);
         body.position.set(0, 0, 0);
@@ -354,8 +362,6 @@ class RacingView {
       }
       m.g.visible = !(flags & 16) || Math.sin(time * 28) > -0.2;
       for (const [w, rad] of wheels) w.rotation.z -= (v * dt) / rad;
-      arrow.visible = !!(flags & 12) && !fly;
-      if (arrow.visible) { const s = flags & 4 ? -1 : 1; arrow.position.set(0.1, 1.35 + Math.sin(time * 9) * 0.07, s * 0.3); arrow.rotation.set(0, 0, 0); arrow.scale.z = s; }
       if (!m.warn) { // a red "!" over a car that is too fast for the next corner
         m.warn = new THREE.Group();
         const red = new THREE.MeshBasicMaterial({ color: '#ff2f22' });
@@ -365,7 +371,7 @@ class RacingView {
       m.warn.visible = !!(flags & 128) && !fly;
       if (m.warn.visible) { m.warn.position.y = 1.35 + Math.abs(Math.sin(time * 12)) * 0.25; m.warn.scale.setScalar(1.25); }
       m.v = v;
-      const at = stage.project(m.g.position.x, m.g.position.y + 1.25 + (arrow.visible ? 0.5 : 0), m.g.position.z);
+      const at = stage.project(m.g.position.x, m.g.position.y + 1.1, m.g.position.z);
       if (at) this.hud.tag(slot, ...at); else this.hud.tag(slot, 0, 0, null);
     }
     for (const [slot, m] of this.cars) if (!b.c.some((r) => r[0] === slot)) { stage.drop(m.g); this.cars.delete(slot); this.hud.tag(slot, 0, 0, null); }
@@ -374,12 +380,12 @@ class RacingView {
     // the whole track is always in the picture
     const fit = Math.max(1, 1.72 / stage.camera.aspect);
     const k = Math.min(1, (performance.now() - this.born) / 3300);
-    const far = [Math.sin(time * 0.12) * 0.8, 29.5 * fit, 21.6 * fit];
+    const far = [Math.sin(time * 0.12) * 0.8, 32.6 * fit, 23.9 * fit];
     if (k < 1) { // the camera starts at the grid
       const p = spot(g, -3);
       const e = smooth(k);
-      stage.glide([lerp(p.x + 6, far[0], e), lerp(4, far[1], e), lerp(p.z + 8, far[2], e)], [lerp(p.x, 0, e), lerp(0.5, 0, e), lerp(p.z, 0.7, e)], Infinity, dt);
-    } else stage.glide(far, [0, 0, 0.7], 3, dt);
+      stage.glide([lerp(p.x + 6, far[0], e), lerp(4, far[1], e), lerp(p.z + 8, far[2], e)], [lerp(p.x, 0, e), lerp(0.5, 0, e), lerp(p.z, 1, e)], Infinity, dt);
+    } else stage.glide(far, [0, 0, 1], 3, dt);
   }
 
   /** The whine of little electric motors: one quiet tone per car. */

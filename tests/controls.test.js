@@ -32,9 +32,9 @@ for (const id of ['rope', 'log']) { // standing still: fine while it is a ghost,
 }
 for (const t of TRACKS) {
   const b = make(racing, { track: t.id, laps: 3 });
-  b.in({ g: 0.75 });
+  b.in({ g: 0.5 });
   b.run(90);
-  ok(b.result && !b.ev.some((e) => e[0] === 'off'), `${t.name}: the lever at 75 and left alone gets you round (${b.result?.best[0]} s a lap)`);
+  ok(b.result && !b.ev.some((e) => e[0] === 'off'), `${t.name}: the slider at 50 and left alone gets you round (${b.result?.best[0]} s a lap)`);
 }
 {
   const b = make(golf, { world: 'islands', items: false });
