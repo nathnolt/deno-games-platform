@@ -2,7 +2,7 @@
 //   noShade      no round shadow under the monkeys (they are not on the ground)
 //   text(slot, w)   what the label of a monkey says instead of the name; null = the name
 //   cam may change from frame to frame
-import { SMALL, SPHERE, THREE, islet, mat, palm, part, rock } from '../../client/stage3d.js';
+import { SMALL, SPHERE, THREE, banana, islet, mat, palm, part, rock } from '../../client/stage3d.js';
 import { play } from '../../client/sfx.js';
 import { ARCH, COLORS, CUP, FLAP, LEAP, VINES, WALK } from './shared.js';
 
@@ -50,7 +50,7 @@ function animal(kind) {
 
 function thing(kind) { // 0 banana, 1 lemon, 2 pineapple, 3 coconut, 4 duck
   const g = new THREE.Group();
-  if (kind === 0) { const b = part(new THREE.TorusGeometry(0.85, 0.3, 10, 18, 2.3), mat('#ffd23f', { emissive: '#8a5a00', emissiveIntensity: 0.2 }), 0, 0.5, 0, 1); b.rotation.z = Math.PI + 0.45; g.add(b); for (const [x, y] of [[-0.83, 0.4], [0.83, 0.56]]) g.add(part(SMALL, mat('#ffd23f'), x * 0.98, y, 0, 0.29), part(SMALL, mat('#6b4a16'), x * 1.08, y + 0.24, 0, 0.12)); }
+  if (kind === 0) { const b = banana(0.95); b.position.y = 0.15; b.rotation.z = -0.35; g.add(b); }
   if (kind === 1) g.add(part(SPHERE, mat('#ffe14a'), 0, 0.2, 0, 0.85, 0.62, 0.62), part(SMALL, mat('#ffe14a'), 0.85, 0.2, 0, 0.22, 0.16, 0.16), part(SMALL, mat('#4fae45'), -0.86, 0.25, 0, 0.2, 0.12, 0.12));
   if (kind === 2) { g.add(part(SPHERE, mat('#f5a32f', { flatShading: true }), 0, 0.1, 0, 0.62, 0.8, 0.62)); for (let i = 0; i < 6; i++) { const l = part(new THREE.ConeGeometry(0.16, 0.8, 4), mat('#3f9b45'), Math.cos(i * 1.05) * 0.2, 1.1, Math.sin(i * 1.05) * 0.2, 1); l.rotation.set(Math.sin(i * 1.05) * 0.5, 0, -Math.cos(i * 1.05) * 0.5); g.add(l); } }
   if (kind === 3) { g.add(part(SPHERE, mat('#6d4427'), 0, 0.1, 0, 0.75)); for (const [x, y] of [[-0.2, 0.3], [0.2, 0.3], [0, 0]]) g.add(part(SMALL, mat('#2f1a0d'), x, y, 0.68, 0.11)); }

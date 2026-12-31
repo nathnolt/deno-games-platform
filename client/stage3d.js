@@ -335,4 +335,54 @@ export function checker(a, b, size = 2) {
   t.anisotropy = 4;
   return t;
 }
+
+// Along the banana, from the stem to the tip: [angle on the curve, thickness, colour]
+const BANANA = [
+  [-1.72, 0, '#5a3d14'], [-1.72, 0.12, '#5a3d14'], [-1.66, 0.125, '#7a5a1c'], [-1.56, 0.09, '#a8ae3c'], [-1.4, 0.095, '#c3c23f'], [-1.22, 0.17, '#e6d341'],
+  [-0.95, 0.28, '#ffdc3c'], [-0.55, 0.35, '#ffd93a'], [0, 0.37, '#ffd736'], [0.5, 0.345, '#ffd93a'], [0.88, 0.26, '#ffdc3c'], [1.14, 0.14, '#f0cb38'],
+  [1.24, 0.085, '#6b4a16'], [1.31, 0.075, '#2e1f0c'], [1.31, 0, '#2e1f0c'],
+];
+let bananaShape = null;
+/** One banana, about 2.4 wide, lying on its back like a smile; the stem is on the left. */
+export function banana(size = 1) {
+  if (!bananaShape) {
+    const SIDES = 20;
+    const rings = [];
+    for (let i = 0; i < BANANA.length - 1; i++) { // smooth between the points of the list, except at the flat ends
+      const [a, b] = [BANANA[i], BANANA[i + 1]];
+      const n = a[0] === b[0] || b[0] - a[0] < 0.11 ? 1 : 5;
+      for (let k = 0; k < n; k++) {
+        const u = k / n;
+        const [p, q] = [BANANA[i - 1] ?? a, BANANA[i + 2] ?? b];
+        const cubic = 0.5 * (2 * a[1] + (b[1] - p[1]) * u + (2 * p[1] - 5 * a[1] + 4 * b[1] - q[1]) * u * u + (3 * a[1] - p[1] - 3 * b[1] + q[1]) * u ** 3);
+        rings.push([a[0] + (b[0] - a[0]) * u, n === 1 ? a[1] : cubic, new THREE.Color(a[2]).lerp(new THREE.Color(b[2]), u)]);
+      }
+    }
+    rings.push([BANANA.at(-1)[0], 0, new THREE.Color(BANANA.at(-1)[2])]);
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const edge = new THREE.Color('#c98f1e');
+    const c = new THREE.Color();
+    rings.forEach(([a, r, color], i) => {
+      const [x, y] = [Math.sin(a) * 1.18, 0.55 - Math.cos(a) * 1.02];
+      for (let k = 0; k <= SIDES; k++) {
+        const t = (k / SIDES) * Math.PI * 2;
+        const ridge = Math.cos(t * 5); // a banana has five soft edges
+        const w = r * (1 + 0.07 * ridge);
+        pos.push(x + Math.sin(a) * Math.cos(t) * w, y - Math.cos(a) * Math.cos(t) * w, Math.sin(t) * w);
+        c.copy(color).lerp(edge, r > 0.2 && ridge > 0.95 ? 0.4 : 0);
+        col.push(c.r, c.g, c.b);
+        if (i && k) { const [p, q] = [(i - 1) * (SIDES + 1) + k, i * (SIDES + 1) + k]; idx.push(p - 1, q - 1, p, p, q - 1, q); }
+      }
+    });
+    bananaShape = new THREE.BufferGeometry();
+    bananaShape.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    bananaShape.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    bananaShape.setIndex(idx);
+    bananaShape.computeVertexNormals();
+    bananaShape.userData.keep = true; // the next game uses it again
+  }
+  return part(bananaShape, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#6e4a00', emissiveIntensity: 0.35 }), 0, 0, 0, size);
+}
 export { part, SPHERE, SMALL };
